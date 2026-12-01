@@ -227,9 +227,18 @@ Hinweise: **GNOME** zeigt Tray-Symbole nur mit der AppIndicator-Erweiterung; ohn
 
 Architekturprinzipien: Das Frontend kennt kein SQL und ruft ausschließlich generierte, typsichere Commands auf. `core/` und `db/` importieren kein Tauri (per Test erzwungen) und lassen sich daher ohne Display-Server testen. Schreibzugriffe laufen über genau eine Writer-Connection in `BEGIN IMMEDIATE`-Transaktionen, Lesezugriffe über einen Read-Only-Pool (max. 4).
 
+## Terminplanung, Kalender und Erinnerungen
+
+- **Termine** (`src-tauri/src/core/events_service.rs`): Titel, Beschreibung, Ort, Beginn/Ende, ganztägig, Farbe, Kategorie, Erinnerung und Wiederholung. Wiederholungen liegen als RFC-5545-Regel in `recurrence_rules`; die Engine (`core/recurrence_engine.rs`) unterstützt `FREQ` (täglich bis jährlich), `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (auch mit Ordnungszahl, z. B. `-1FR`), `BYMONTHDAY`, `BYMONTH` und `WKST`.
+- **Zeitzonen/DST:** Serien werden in der Wandzeit der IANA-Zeitzone des Termins (`chrono-tz`) expandiert und danach nach UTC aufgelöst; ein 10-Uhr-Termin bleibt über Zeitumstellungen hinweg um 10 Uhr. Lücken (Frühjahr) rücken vor, doppelte Stunden (Herbst) nehmen das erste Vorkommen.
+- **Ausnahmen:** Einzelne Instanzen werden als eigener Datensatz (`series_id`, `original_start_at`) abgespalten, der ursprüngliche Slot landet in `exception_dates`. Beim Ändern/Löschen fragt die UI „Nur dieser Termin“ oder „Alle Termine der Serie“ (nicht modal, als Leiste am unteren Rand). „Dieser und folgende“ ist noch nicht umgesetzt.
+- **Kalender-UI** (`Strg+3` bzw. `Cmd+3`, in den Einstellungen änderbar): Tag, Woche, Monat und chronologische Liste. Termine lassen sich per Drag-and-drop verschieben (Raster 15 min, Tageswechsel in Woche/Monat), der untere Rand ändert die Dauer, Ziehen auf leerer Fläche legt einen Termin an. Bearbeitet wird in einem Popover am Termin (kein Dialog), in der Liste per Doppelklick/`F2` direkt am Titel. Tastatur im Kalender: `T` heute, `D`/`W`/`M`/`L` Ansicht, `N` neuer Termin, `←`/`→` blättern, `Alt+Pfeile` verschiebt den fokussierten Termin (`Alt+Shift+↑/↓` ändert die Dauer).
+- **Erinnerungen** (`core/reminders_service.rs`, `desktop/reminder_worker.rs`): gemeinsame Tabelle `reminders` für Aufgaben und Termine (`item_type`). Der Scheduler ist ein einzelner Thread, der bis zur nächsten fälligen Erinnerung schläft (Condvar mit 60-s-Obergrenze, Wecken bei Änderungen) und keine Datenbank pollt. Fällige Erinnerungen werden als Betriebssystem-Benachrichtigung (`tauri-plugin-notification`) und als Banner in der App gezeigt („Später erinnern“ 10 min/1 h, „Erledigt“). Beim Start werden verpasste Erinnerungen angezeigt. Für Aufgaben genügt `AppCore::set_relative`/`reminders_repo` mit `item_type = task`; Commands: `list_missed_reminders`, `list_pending_reminders`, `snooze_reminder`, `dismiss_reminder`.
+- **ICS** (`core/ics.rs`): Export aller Termine (`TZID`, `RRULE`, `EXDATE`, `RECURRENCE-ID`, `VALARM`, ganztägig als `VALUE=DATE`, Zeilenfaltung nach 75 Oktetten) und Import mit Windows-Zeitzonennamen, floating Zeiten (Systemzeitzone), Überschreibungen und Duplikat-Erkennung per `UID`. Nicht unterstützte Regelteile (z. B. `BYSETPOS`) werden als Einzeltermin mit Hinweis importiert. Beispieldateien: `src-tauri/tests/fixtures/`. Datei-Dialoge öffnet das Backend (`tauri-plugin-dialog`); das Frontend braucht dafür keine Plugin-Rechte.
+
 ## Sicherheit
 
-- **Minimale Tauri-Capabilities** (`src-tauri/capabilities/main-window.json`, `quick-capture.json`): jedes Fenster darf nur die freigegebenen App-Commands aufrufen und Backend-Events abonnieren. Keine Dateisystem-, Shell-, HTTP-, Clipboard-Rechte; Fenster-, Autostart- und Hotkey-Steuerung laufen ausschließlich über eigene Backend-Commands, nicht über Plugin-Permissions im Frontend; App-Commands sind über ein App-Manifest in `build.rs` einzeln freigeschaltet.
+- **Minimale Tauri-Capabilities** (`src-tauri/capabilities/main-window.json`, `quick-capture.json`): jedes Fenster darf nur die freigegebenen App-Commands aufrufen und Backend-Events abonnieren. Keine Dateisystem-, Shell-, HTTP-, Clipboard-Rechte (Benachrichtigungen und Datei-Dialoge laufen ausschließlich im Rust-Kern, es gibt keine JS-Plugin-Berechtigungen); Fenster-, Autostart- und Hotkey-Steuerung laufen ausschließlich über eigene Backend-Commands, nicht über Plugin-Permissions im Frontend; App-Commands sind über ein App-Manifest in `build.rs` einzeln freigeschaltet.
 - **Externe Links** laufen über `tauri-plugin-opener` mit `opener:allow-open-url`, beschränkt auf `http://`, `https://` und `mailto:`; das Frontend prüft URLs zusätzlich per Allowlist (`src/lib/markdown/url.ts`). Kein `allow-open-path`, kein `allow-reveal-item-in-dir`.
 - **Markdown ohne HTML-Injektion**: Notizen werden von einem eigenen Parser in einen Syntaxbaum übersetzt und als Svelte-Komponenten gerendert – kein `{@html}`, kein `innerHTML`. Rohes HTML im Markdown erscheint als Text; `javascript:`-, `data:`- und ähnliche Links werden nicht verlinkt. Die Syntaxhervorhebung erzeugt nur Token-Spans.
 - Strikte **CSP** ohne Remote-Quellen, `freezePrototype` aktiv, `withGlobalTauri` aus.
@@ -238,8 +247,8 @@ Architekturprinzipien: Das Frontend kennt kein SQL und ruft ausschließlich gene
 
 ## Roadmap
 
-Aufgabenverwaltung und Eingabezeile sind umgesetzt (siehe oben). Offene Punkte dort: OS-Benachrichtigungen für Erinnerungen, Undo für Termine/Notizen.
+Aufgabenverwaltung und Eingabezeile sind umgesetzt (siehe oben). Offene Punkte dort: Undo für Termine/Notizen.
 
 Sidebar-Modus, Quick-Capture-Fenster, System-Tray, Autostart, globale Hotkeys und der Wayland-Fallback (`taskdock --quick-capture`) sind umgesetzt (siehe [Sidebar-Modus](#sidebar-modus--desktop-integration)).
 
-Danach: Termine inkl. Wiederholungen (Recurrence-Engine, Zeitzonen), Erinnerungen mit OS-Benachrichtigungen, automatische Backups und Export (JSON/Markdown/ICS), englische Übersetzung vervollständigen.
+Danach: automatische Backups und Export (JSON/Markdown/ICS), englische Übersetzung vervollständigen.

@@ -1,7 +1,7 @@
 import type {
   RecurrenceDto_Serialize,
   RecurrenceInput_Deserialize,
-  ReminderDto_Serialize,
+  TaskReminderDto_Serialize,
   SubtaskDto_Serialize,
   TaskDetail_Serialize,
   TaskSummary_Serialize,
@@ -14,7 +14,7 @@ import type {
 export type TaskSummary = TaskSummary_Serialize;
 export type TaskDetail = TaskDetail_Serialize;
 export type SubtaskDto = SubtaskDto_Serialize;
-export type ReminderDto = ReminderDto_Serialize;
+export type ReminderDto = TaskReminderDto_Serialize;
 export type RecurrenceDto = RecurrenceDto_Serialize;
 export type UndoState = UndoState_Serialize;
 export type UpsertTaskInput = UpsertTaskInput_Deserialize;

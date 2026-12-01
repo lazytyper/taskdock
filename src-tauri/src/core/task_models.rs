@@ -26,7 +26,7 @@ pub struct SubtaskDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-pub struct ReminderDto {
+pub struct TaskReminderDto {
     pub id: String,
     pub trigger_at: String,
     /// Negativ = Minuten vor der Fälligkeit (z. B. `-15`); `None` bei festem Zeitpunkt.
@@ -66,7 +66,7 @@ pub struct TaskDetail {
     pub updated_at: String,
     pub tags: Vec<TagRef>,
     pub subtasks: Vec<SubtaskDto>,
-    pub reminders: Vec<ReminderDto>,
+    pub reminders: Vec<TaskReminderDto>,
     pub recurrence: Option<RecurrenceDto>,
 }
 

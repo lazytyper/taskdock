@@ -29,6 +29,8 @@ desktop = [
     "dep:tauri-plugin-single-instance",
     "dep:tauri-plugin-global-shortcut",
     "dep:tauri-plugin-autostart",
+    "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-dialog",
     "dep:zbus",
 ]
 
@@ -38,6 +40,8 @@ tauri-build = { version = "2", features = [], optional = true }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-opener = { version = "2", optional = true }
+tauri-plugin-notification = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true }
 tauri-plugin-global-shortcut = { version = "2", optional = true }
 tauri-plugin-autostart = { version = "2", optional = true }
@@ -59,7 +63,8 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v7"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 regex = "1"
-chrono-tz = "0.10"
+iana-time-zone = "0.1"
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5.9", optional = true }

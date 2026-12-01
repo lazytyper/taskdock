@@ -6,7 +6,7 @@ use crate::core::models::{
     ItemType, TagRef, TaskFilter, TaskScope, TaskSort, TaskStatus, TaskSummary,
 };
 use crate::core::task_models::{
-    CategoryRef, RecurrenceDto, RecurrenceInput, ReminderDto, SubtaskDto, TaskDetail,
+    CategoryRef, RecurrenceDto, RecurrenceInput, SubtaskDto, TaskDetail, TaskReminderDto,
 };
 use crate::core::task_recurrence::{AnchorMode, RecurrenceFrequency, RecurrenceSpec};
 use crate::db::{labels, new_id, now_utc_iso};
@@ -522,7 +522,7 @@ pub fn detail_from_row(conn: &Connection, row: TaskRow) -> CoreResult<TaskDetail
         .collect();
     let reminders = load_reminders(conn, &row.id)?
         .into_iter()
-        .map(|r| ReminderDto {
+        .map(|r| TaskReminderDto {
             id: r.id,
             trigger_at: r.trigger_at,
             offset_minutes: r.offset_minutes,

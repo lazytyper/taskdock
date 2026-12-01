@@ -7,6 +7,7 @@ import { keymap } from "./keymap.svelte";
 const GOTO_VIEWS: Partial<Record<ShortcutAction, ViewId>> = {
   goto_today: "today",
   goto_tasks: "tasks",
+  goto_calendar: "calendar",
   goto_notes: "notes",
 };
 
@@ -16,6 +17,7 @@ const APP_ACTIONS: readonly ShortcutAction[] = [
   "new_entry",
   "goto_today",
   "goto_tasks",
+  "goto_calendar",
   "goto_notes",
 ];
 

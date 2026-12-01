@@ -8,6 +8,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Sun from "@lucide/svelte/icons/sun";
+  import ReminderBanner from "../components/calendar/ReminderBanner.svelte";
   import UniversalInputBar from "../components/capture/UniversalInputBar.svelte";
   import TaskRuntime from "../components/tasks/TaskRuntime.svelte";
   import { i18n, m } from "../i18n/index.svelte";
@@ -70,7 +71,7 @@
       type="button"
       onclick={() => shell.navigate(item.id)}
       aria-current={shell.view === item.id ? "page" : undefined}
-      title={`${item.label()} (Alt+${index + 1})`}
+      title={`${item.label()} (Alt+${index + 1}${item.id === "calendar" ? ", Ctrl+3" : ""})`}
       class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors
         {shell.view === item.id ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-surface-muted'}"
     >
@@ -79,6 +80,8 @@
     </button>
   </li>
 {/snippet}
+
+<ReminderBanner />
 
 {#key i18n.locale}
   {#if compact}
@@ -130,11 +133,11 @@
       </ul>
     </nav>
 
-    <div class="flex min-w-0 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-col">
       <div class="border-b border-border bg-bg px-6 pt-4">
         <UniversalInputBar />
       </div>
-      <main class="flex-1 overflow-y-auto px-6 py-5">
+      <main class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {#key shell.view}
           <ActiveView />
         {/key}

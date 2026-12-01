@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-system-time-zone"
+description = "Enables the system_time_zone command without any pre-configured scope."
+commands.allow = ["system_time_zone"]
+
+[[permission]]
+identifier = "deny-system-time-zone"
+description = "Denies the system_time_zone command without any pre-configured scope."
+commands.deny = ["system_time_zone"]

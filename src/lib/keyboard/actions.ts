@@ -17,6 +17,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionInfo[] = [
   { action: "new_entry", scope: "app", defaultAccelerator: "Ctrl+N" },
   { action: "goto_today", scope: "app", defaultAccelerator: "Ctrl+1" },
   { action: "goto_tasks", scope: "app", defaultAccelerator: "Ctrl+2" },
+  { action: "goto_calendar", scope: "app", defaultAccelerator: "Ctrl+3" },
   { action: "goto_notes", scope: "app", defaultAccelerator: "Ctrl+4" },
 ];
 

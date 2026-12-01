@@ -1,10 +1,17 @@
 //! Reiner Domänenkern – darf keine `tauri`-Abhängigkeit importieren.
 
+#[cfg(test)]
+mod calendar_tests;
 pub mod desktop;
+pub mod events_service;
+pub mod ics;
+pub mod ics_service;
 pub mod models;
 pub mod nlp;
 mod notes_service;
 pub mod quick_capture;
+pub mod recurrence_engine;
+pub mod reminders_service;
 pub mod settings;
 pub mod task_models;
 pub mod task_recurrence;
@@ -19,9 +26,7 @@ use chrono::DateTime;
 
 use crate::db::{self, DbManager};
 use crate::error::{CoreError, CoreResult};
-use models::{
-    EventSummary, HealthInfo, NoteFilter, NoteSummary, SearchHit, TaskFilter, TaskSummary,
-};
+use models::{HealthInfo, NoteFilter, NoteSummary, SearchHit, TaskFilter, TaskSummary};
 use nlp::ParsedCapturePreview;
 use settings::{AppSettings, SettingsPatch};
 
@@ -30,6 +35,7 @@ const KEY_WINDOW_STATE: &str = "window_state";
 
 pub struct AppCore {
     db: DbManager,
+    reminders: reminders_service::ReminderState,
     undo: Mutex<task_undo::UndoStack>,
 }
 
@@ -37,6 +43,7 @@ impl AppCore {
     pub fn open(data_dir: &Path) -> CoreResult<Self> {
         Ok(Self {
             db: DbManager::open_in_dir(data_dir)?,
+            reminders: reminders_service::ReminderState::new(),
             undo: Mutex::new(task_undo::UndoStack::default()),
         })
     }
@@ -108,23 +115,6 @@ impl AppCore {
             validate_timestamp("due_before", ts)?;
         }
         self.db.read(|c| db::tasks_repo::list(c, filter))
-    }
-
-    pub fn list_events_in_range(
-        &self,
-        range_start: &str,
-        range_end: &str,
-    ) -> CoreResult<Vec<EventSummary>> {
-        validate_timestamp("range_start", range_start)?;
-        validate_timestamp("range_end", range_end)?;
-        if range_end < range_start {
-            return Err(CoreError::validation(
-                "range_end",
-                "Ende liegt vor dem Beginn",
-            ));
-        }
-        self.db
-            .read(|c| db::events_repo::list_in_range(c, range_start, range_end))
     }
 
     pub fn list_notes(&self, filter: &NoteFilter) -> CoreResult<Vec<NoteSummary>> {

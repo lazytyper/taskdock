@@ -20,6 +20,7 @@ pub enum ShortcutAction {
     NewEntry,
     GotoToday,
     GotoTasks,
+    GotoCalendar,
     GotoNotes,
 }
 
@@ -33,7 +34,7 @@ pub enum ShortcutScope {
 }
 
 impl ShortcutAction {
-    pub const ALL: [ShortcutAction; 8] = [
+    pub const ALL: [ShortcutAction; 9] = [
         Self::ToggleWindow,
         Self::QuickCapture,
         Self::FocusSearch,
@@ -41,6 +42,7 @@ impl ShortcutAction {
         Self::NewEntry,
         Self::GotoToday,
         Self::GotoTasks,
+        Self::GotoCalendar,
         Self::GotoNotes,
     ];
 
@@ -60,6 +62,7 @@ impl ShortcutAction {
             Self::NewEntry => "Ctrl+N",
             Self::GotoToday => "Ctrl+1",
             Self::GotoTasks => "Ctrl+2",
+            Self::GotoCalendar => "Ctrl+3",
             Self::GotoNotes => "Ctrl+4",
         }
     }

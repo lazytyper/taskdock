@@ -5,6 +5,7 @@ pub mod events_repo;
 pub mod labels;
 pub mod migrator;
 pub mod notes_repo;
+pub mod reminders_repo;
 pub mod search_repo;
 pub mod settings_repo;
 pub mod tasks_repo;

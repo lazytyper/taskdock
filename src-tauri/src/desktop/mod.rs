@@ -10,6 +10,8 @@ use tauri::{AppHandle, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tracing_subscriber::EnvFilter;
 
+mod reminder_worker;
+
 use crate::commands;
 use crate::core::desktop::capabilities::FeatureSupport;
 use crate::core::desktop::cli::{self, CliAction, CliRequest};
@@ -91,6 +93,8 @@ pub fn run() {
             handle_cli(app, &cli::parse_args(argv));
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![cli::FLAG_AUTOSTART]),
@@ -112,6 +116,7 @@ pub fn run() {
                 tracing::error!(%err, "Datenbank konnte nicht geöffnet werden");
             })?;
             app.manage(core);
+            reminder_worker::spawn(app.handle().clone());
 
             let handle = app.handle().clone();
             let tray_active = tray::setup(&handle);

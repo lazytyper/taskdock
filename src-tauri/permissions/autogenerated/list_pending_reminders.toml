@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-pending-reminders"
+description = "Enables the list_pending_reminders command without any pre-configured scope."
+commands.allow = ["list_pending_reminders"]
+
+[[permission]]
+identifier = "deny-list-pending-reminders"
+description = "Denies the list_pending_reminders command without any pre-configured scope."
+commands.deny = ["list_pending_reminders"]

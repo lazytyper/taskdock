@@ -22,6 +22,7 @@
     new_entry: m.shortcut_action_new_entry,
     goto_today: m.shortcut_action_goto_today,
     goto_tasks: m.shortcut_action_goto_tasks,
+    goto_calendar: m.shortcut_action_goto_calendar,
     goto_notes: m.shortcut_action_goto_notes,
   };
 

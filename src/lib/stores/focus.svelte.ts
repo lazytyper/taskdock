@@ -8,7 +8,7 @@ export interface FocusTarget {
   archived?: boolean;
 }
 
-const VIEW_FOR: Record<ItemType, ViewId> = { task: "tasks", event: "events", note: "notes" };
+const VIEW_FOR: Record<ItemType, ViewId> = { task: "tasks", event: "calendar", note: "notes" };
 
 /**
  * Sprungziele zwischen Ansichten (z. B. Suchtreffer → Notiz). Die Zielansicht
