@@ -1,5 +1,7 @@
 //! Reiner Domänenkern – darf keine `tauri`-Abhängigkeit importieren.
 
+#[cfg(test)]
+mod calendar_tests;
 pub mod events_service;
 pub mod ics;
 pub mod ics_service;

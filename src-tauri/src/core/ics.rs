@@ -358,7 +358,7 @@ pub fn parse(text: &str) -> IcsParse {
     if event.is_some() {
         out.warnings.push("Unvollständiges VEVENT am Dateiende verworfen".into());
     }
-    for name in skipped {
+    for name in skipped.into_iter().filter(|n| n != "VTIMEZONE") {
         out.warnings.push(format!("Komponente {name} wird nicht importiert"));
     }
     out
