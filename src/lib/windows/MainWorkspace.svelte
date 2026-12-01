@@ -89,11 +89,11 @@
       </ul>
     </nav>
 
-    <div class="flex min-w-0 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-col">
       <div class="border-b border-border bg-bg px-6 pt-4">
         <UniversalInputBar />
       </div>
-      <main class="flex-1 overflow-y-auto px-6 py-5">
+      <main class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {#key shell.view}
           <ActiveView />
         {/key}

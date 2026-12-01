@@ -1,88 +1,66 @@
 <script lang="ts">
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import { commands, type EventSummary } from "../bindings";
-  import ViewHeader from "../components/ui/ViewHeader.svelte";
-  import { formatDate, m } from "../i18n/index.svelte";
-  import { call } from "../ipc/client";
-  import { onDomainChanged } from "../ipc/events";
-  import { settings } from "../stores/settings.svelte";
-  import { Resource } from "../stores/resource.svelte";
-  import { addDays, buildMonthGrid, toLocalDateString, toUtcIso } from "../utils/dates";
+  import AgendaList from "../components/calendar/AgendaList.svelte";
+  import CalendarToolbar from "../components/calendar/CalendarToolbar.svelte";
+  import EventEditor from "../components/calendar/EventEditor.svelte";
+  import MonthGrid from "../components/calendar/MonthGrid.svelte";
+  import ScopeBar from "../components/calendar/ScopeBar.svelte";
+  import TimeGrid from "../components/calendar/TimeGrid.svelte";
+  import { m } from "../i18n/index.svelte";
+  import { calendar } from "../stores/calendar.svelte";
+  import type { CalendarMode } from "../utils/calendar-range";
 
-  const today = new Date();
-  let year = $state(today.getFullYear());
-  let month = $state(today.getMonth());
-
-  const grid = $derived(buildMonthGrid(year, month, settings.value.week_start, today));
-  const weekdays = $derived(grid.slice(0, 7).map((d) => formatDate(d.date, { weekday: "short" })));
-
-  const events = new Resource<EventSummary[]>(() => {
-    const first = grid[0]!.date;
-    const last = addDays(grid[grid.length - 1]!.date, 1);
-    return call(() => commands.listEventsInRange(toUtcIso(first), toUtcIso(last)));
-  }, ["event"]);
-
-  // Lädt bei jedem Monatswechsel (der Loader liest `grid`) und bei Termin-Änderungen neu.
+  $effect(() => calendar.start());
   $effect(() => {
-    void events.reload();
-  });
-  $effect(() => onDomainChanged(["event"], () => void events.reload()));
-
-  const eventsByDay = $derived.by(() => {
-    const map = new Map<string, EventSummary[]>();
-    for (const ev of events.data ?? []) {
-      const key = toLocalDateString(new Date(ev.start_at));
-      map.set(key, [...(map.get(key) ?? []), ev]);
-    }
-    return map;
+    void calendar.rangeKey;
+    void calendar.reload();
   });
 
-  function shift(delta: number) {
-    const d = new Date(year, month + delta, 1);
-    year = d.getFullYear();
-    month = d.getMonth();
+  const MODE_KEYS: Record<string, CalendarMode> = { d: "day", w: "week", m: "month", l: "list" };
+
+  function isTyping(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
   }
 
-  function goToday() {
-    year = today.getFullYear();
-    month = today.getMonth();
+  function onKeydown(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || calendar.editor) return;
+    const key = e.key.toLowerCase();
+    const mode = MODE_KEYS[key];
+    if (mode) calendar.setMode(mode);
+    else if (key === "t") calendar.goToday();
+    else if (key === "arrowleft") calendar.shift(-1);
+    else if (key === "arrowright") calendar.shift(1);
+    else if (key === "n") document.querySelector<HTMLButtonElement>("[data-new-event]")?.click();
+    else return;
+    e.preventDefault();
   }
+
+  const days = $derived(calendar.range.days);
 </script>
 
-<ViewHeader title={m.calendar_heading()} subtitle={formatDate(new Date(year, month, 1), { month: "long", year: "numeric" })}>
-  {#snippet actions()}
-    <button class="rounded-md border border-border p-1.5 hover:bg-surface-muted" aria-label={m.calendar_prev_month()} onclick={() => shift(-1)}>
-      <ChevronLeft size={16} />
-    </button>
-    <button class="rounded-md border border-border px-2.5 py-1 text-sm hover:bg-surface-muted" onclick={goToday}>
-      {m.calendar_today()}
-    </button>
-    <button class="rounded-md border border-border p-1.5 hover:bg-surface-muted" aria-label={m.calendar_next_month()} onclick={() => shift(1)}>
-      <ChevronRight size={16} />
-    </button>
-  {/snippet}
-</ViewHeader>
+<svelte:window onkeydown={onKeydown} />
 
-<div class="overflow-hidden rounded-xl border border-border bg-surface shadow-elevated">
-  <div class="grid grid-cols-7 border-b border-border bg-surface-muted text-xs text-fg-muted">
-    {#each weekdays as wd, i (i)}
-      <div class="px-2 py-1.5">{wd}</div>
-    {/each}
-  </div>
-  <div class="grid grid-cols-7 grid-rows-6">
-    {#each grid as day (day.date.getTime())}
-      {@const dayEvents = eventsByDay.get(toLocalDateString(day.date)) ?? []}
-      <div class="min-h-20 border-r border-b border-border p-1.5 text-xs [&:nth-child(7n)]:border-r-0 {day.inMonth ? '' : 'bg-surface-muted/50 text-fg-muted'}">
-        <span
-          class="inline-flex size-6 items-center justify-center rounded-full {day.isToday ? 'bg-accent font-semibold text-accent-contrast' : ''}"
-        >
-          {day.date.getDate()}
-        </span>
-        {#each dayEvents.slice(0, 3) as ev (ev.id)}
-          <p class="mt-0.5 truncate rounded bg-accent-soft px-1 text-accent">{ev.title}</p>
-        {/each}
-      </div>
-    {/each}
-  </div>
+<div class="flex h-full min-h-[34rem] flex-col">
+  <CalendarToolbar />
+
+  {#if calendar.error}
+    <p class="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{m.cal_error_load({ message: calendar.error })}</p>
+  {/if}
+
+  {#if calendar.mode === "day" || calendar.mode === "week"}
+    <TimeGrid {days} events={calendar.events} />
+  {:else if calendar.mode === "month"}
+    <MonthGrid {days} events={calendar.events} />
+  {:else}
+    <AgendaList {days} events={calendar.events} />
+  {/if}
+
+  <p class="mt-2 text-xs text-fg-muted">{m.cal_drag_hint()} · {m.cal_shortcuts_hint()}</p>
 </div>
+
+{#if calendar.editor}
+  {#key calendar.editor.key}
+    <EventEditor editor={calendar.editor} />
+  {/key}
+{/if}
+<ScopeBar />
