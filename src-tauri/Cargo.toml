@@ -45,6 +45,7 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v7"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 regex = "1"
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

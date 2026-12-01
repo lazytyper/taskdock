@@ -129,7 +129,19 @@ pub struct EventSummary {
     pub timezone: String,
     pub status: EventStatus,
     pub category_id: Option<String>,
+    /// Instanz einer laufenden Serie (nicht: bereits abgespaltene Einzelinstanz).
     pub is_recurring: bool,
+    pub description_md: String,
+    pub color: Option<String>,
+    pub reminder_minutes: Option<u32>,
+    /// Serien-Termin, zu dem diese Instanz gehört (auch bei Einzelinstanzen).
+    pub series_id: Option<String>,
+    /// Ursprünglicher Beginn des Serien-Slots (UTC); identifiziert die Instanz.
+    pub original_start_at: Option<String>,
+    /// Abgespaltene Einzelinstanz einer Serie (eigener Datensatz).
+    pub is_exception: bool,
+    /// Regel der zugehörigen Serie (`FREQ=…`), sofern vorhanden.
+    pub recurrence_rrule: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
