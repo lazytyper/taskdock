@@ -303,7 +303,7 @@
         title={m.cal_color_default()}
         aria-label={m.cal_color_default()}
         aria-pressed={form.color === null}
-        class="size-5 rounded-full border-2 bg-accent {form.color === null ? 'border-fg' : 'border-transparent'}"
+        class="size-5 rounded-full border-2 bg-surface-muted {form.color === null ? 'border-fg' : 'border-dashed border-fg-muted'}"
         onclick={() => (form.color = null)}
       ></button>
       {#each EVENT_COLORS as color (color)}

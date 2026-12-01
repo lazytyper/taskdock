@@ -11,7 +11,7 @@
   <div
     role="alertdialog"
     aria-label={m.cal_scope_edit()}
-    class="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 shadow-elevated"
+    class="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 shadow-elevated"
   >
     <p class="text-sm">
       <span class="font-medium">{m.cal_scope_edit()}</span>

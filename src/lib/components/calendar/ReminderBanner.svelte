@@ -12,7 +12,7 @@
 </script>
 
 {#if reminders.items.length > 0}
-  <section aria-label={m.rem_region()} class="fixed top-4 right-4 z-[60] flex w-80 flex-col gap-2">
+  <section aria-label={m.rem_region()} class="fixed right-4 bottom-4 z-[60] flex w-80 flex-col gap-2">
     {#each reminders.items as { reminder, missed } (reminder.id)}
       <div class="rounded-xl border border-border bg-surface p-3 shadow-elevated" role="alert">
         <div class="flex items-start gap-2">

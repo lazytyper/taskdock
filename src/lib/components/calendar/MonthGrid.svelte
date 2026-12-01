@@ -43,8 +43,8 @@
   }
 
   function cellUnder(x: number, y: number): string | null {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-day]");
-    return el?.dataset.day ?? null;
+    const cell = document.elementsFromPoint(x, y).find((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.day !== undefined);
+    return cell?.dataset.day ?? null;
   }
 
   function track(e: PointerEvent) {

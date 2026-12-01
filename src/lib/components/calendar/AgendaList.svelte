@@ -79,8 +79,11 @@
                 <button
                   type="button"
                   class="block w-full truncate text-left text-sm {event.status === 'tentative' ? 'italic' : ''}"
-                  ondblclick={() => startRename(event)}
-                  onclick={(e) => calendar.openEdit(event, rectOf(e.currentTarget))}
+                  ondblclick={() => {
+                    calendar.closeEditor();
+                    startRename(event);
+                  }}
+                  onclick={(e) => e.detail < 2 && calendar.openEdit(event, rectOf(e.currentTarget))}
                   onkeydown={(e) => e.key === "F2" && startRename(event)}
                 >
                   {event.title || m.cal_untitled()}
