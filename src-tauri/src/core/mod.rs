@@ -1,5 +1,6 @@
 //! Reiner Domänenkern – darf keine `tauri`-Abhängigkeit importieren.
 
+pub mod desktop;
 pub mod models;
 pub mod nlp;
 mod notes_service;
@@ -25,6 +26,7 @@ use nlp::ParsedCapturePreview;
 use settings::{AppSettings, SettingsPatch};
 
 const MAX_SEARCH_RESULTS: u32 = 50;
+const KEY_WINDOW_STATE: &str = "window_state";
 
 pub struct AppCore {
     db: DbManager,
@@ -68,10 +70,34 @@ impl AppCore {
     }
 
     pub fn update_settings(&self, patch: &SettingsPatch) -> CoreResult<AppSettings> {
+        if let Some(bindings) = &patch.shortcuts {
+            if let Some(first) = desktop::shortcuts::validate(bindings).first() {
+                return Err(CoreError::validation("shortcuts", first.to_string()));
+            }
+        }
         self.db.write(|tx| {
             db::settings_repo::apply_patch(tx, patch)?;
             db::settings_repo::load(tx)
         })
+    }
+
+    /// Zuletzt gemerkter Fensterzustand (Position/Größe des normalen Fensters).
+    pub fn get_window_state(&self) -> CoreResult<desktop::window_settings::WindowState> {
+        let json = self
+            .db
+            .read(|c| db::settings_repo::load_json(c, KEY_WINDOW_STATE))?;
+        Ok(json
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn save_window_state(
+        &self,
+        state: &desktop::window_settings::WindowState,
+    ) -> CoreResult<()> {
+        let json = serde_json::to_string(state)?;
+        self.db
+            .write(|tx| db::settings_repo::store_json(tx, KEY_WINDOW_STATE, &json))
     }
 
     pub fn list_tasks(&self, filter: &TaskFilter) -> CoreResult<Vec<TaskSummary>> {
@@ -183,6 +209,32 @@ mod tests {
             .unwrap();
         assert_eq!(updated.locale, settings::Locale::En);
         assert_eq!(core.get_settings().unwrap(), updated);
+
+        let bad = SettingsPatch {
+            shortcuts: Some(vec![
+                desktop::shortcuts::ShortcutBinding {
+                    action: desktop::shortcuts::ShortcutAction::ToggleWindow,
+                    accelerator: Some("Ctrl+K".into()),
+                },
+                desktop::shortcuts::ShortcutBinding {
+                    action: desktop::shortcuts::ShortcutAction::FocusCapture,
+                    accelerator: Some("Ctrl+K".into()),
+                },
+            ]),
+            ..Default::default()
+        };
+        assert!(matches!(
+            core.update_settings(&bad),
+            Err(CoreError::Validation { .. })
+        ));
+
+        let state = desktop::window_settings::WindowState {
+            normal: Some(desktop::geometry::Rect::new(10, 20, 1200, 780)),
+            normal_maximized: false,
+        };
+        assert_eq!(core.get_window_state().unwrap(), Default::default());
+        core.save_window_state(&state).unwrap();
+        assert_eq!(core.get_window_state().unwrap(), state);
 
         assert!(core.list_tasks(&TaskFilter::default()).unwrap().is_empty());
         assert!(core

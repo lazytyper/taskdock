@@ -19,14 +19,28 @@ required-features = ["desktop"]
 default = ["desktop"]
 # Tauri-Shell (WebView, IPC, Fenster). Ohne dieses Feature bauen und testen
 # Core und Persistenz ohne WebKitGTK/Display: `cargo test --no-default-features`.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-specta", "dep:specta-typescript", "dep:tracing-subscriber", "dep:tauri-plugin-opener"]
+desktop = [
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-specta",
+    "dep:specta-typescript",
+    "dep:tracing-subscriber",
+    "dep:tauri-plugin-opener",
+    "dep:tauri-plugin-single-instance",
+    "dep:tauri-plugin-global-shortcut",
+    "dep:tauri-plugin-autostart",
+    "dep:zbus",
+]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2", features = [], optional = true }
+tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-opener = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-global-shortcut = { version = "2", optional = true }
+tauri-plugin-autostart = { version = "2", optional = true }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"], optional = true }
 specta-typescript = { version = "0.0.15", optional = true }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
@@ -46,6 +60,9 @@ uuid = { version = "1", features = ["v7"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 regex = "1"
 chrono-tz = "0.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.9", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

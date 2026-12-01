@@ -27,6 +27,7 @@ pub async fn update_settings(
     patch: SettingsPatch,
 ) -> CmdResult<AppSettings> {
     let settings = core.update_settings(&patch)?;
+    crate::desktop::apply_settings_patch(&app, &patch);
     let changed = patch
         .to_pairs()
         .map(|pairs| pairs.into_iter().map(|(k, _)| k.to_string()).collect())

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { commands, type HealthInfo, type Locale, type ThemePreference, type WeekStart } from "../bindings";
+  import DesktopSettings from "../components/settings/DesktopSettings.svelte";
+  import ShortcutSettings from "../components/settings/ShortcutSettings.svelte";
   import Panel from "../components/ui/Panel.svelte";
   import ViewHeader from "../components/ui/ViewHeader.svelte";
   import { m } from "../i18n/index.svelte";
@@ -73,6 +75,10 @@
       <p role="alert" class="mt-3 text-sm text-danger">{m.error_generic({ message: settings.error })}</p>
     {/if}
   </Panel>
+
+  <DesktopSettings />
+
+  <ShortcutSettings />
 
   <Panel title={m.settings_privacy()}>
     <p class="text-sm">{m.settings_privacy_text()}</p>
