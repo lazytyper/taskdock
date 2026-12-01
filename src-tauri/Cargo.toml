@@ -19,14 +19,23 @@ required-features = ["desktop"]
 default = ["desktop"]
 # Tauri-Shell (WebView, IPC, Fenster). Ohne dieses Feature bauen und testen
 # Core und Persistenz ohne WebKitGTK/Display: `cargo test --no-default-features`.
+<<<<<<< HEAD
 desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-specta", "dep:specta-typescript", "dep:tracing-subscriber", "dep:tauri-plugin-opener"]
+=======
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-specta", "dep:specta-typescript", "dep:tracing-subscriber", "dep:tauri-plugin-notification", "dep:tauri-plugin-dialog"]
+>>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
 tauri = { version = "2", features = [], optional = true }
+<<<<<<< HEAD
 tauri-plugin-opener = { version = "2", optional = true }
+=======
+tauri-plugin-notification = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+>>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"], optional = true }
 specta-typescript = { version = "0.0.15", optional = true }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
@@ -45,6 +54,7 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v7"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 regex = "1"
+iana-time-zone = "0.1"
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 
 [dev-dependencies]

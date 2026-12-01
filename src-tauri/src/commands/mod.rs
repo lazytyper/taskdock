@@ -4,6 +4,7 @@
 mod capture_cmds;
 mod event_cmds;
 mod note_cmds;
+mod reminder_cmds;
 mod search_cmds;
 mod system_cmds;
 mod task_cmds;
@@ -12,7 +13,7 @@ mod taxonomy_cmds;
 use tauri_specta::{collect_commands, collect_events, Builder, ErrorHandlingMode};
 
 use crate::error::IpcError;
-use crate::events::DomainChanged;
+use crate::events::{DomainChanged, ReminderTriggered};
 
 pub type CmdResult<T> = Result<T, IpcError>;
 
@@ -30,6 +31,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             capture_cmds::parse_quick_input,
             task_cmds::list_tasks,
             event_cmds::list_events_in_range,
+            event_cmds::get_event,
+            event_cmds::create_event,
+            event_cmds::update_event,
+            event_cmds::delete_event,
+            event_cmds::import_ics_file,
+            event_cmds::export_ics_file,
+            event_cmds::system_time_zone,
+            reminder_cmds::list_missed_reminders,
+            reminder_cmds::list_pending_reminders,
+            reminder_cmds::snooze_reminder,
+            reminder_cmds::dismiss_reminder,
             note_cmds::list_notes,
             note_cmds::get_note,
             note_cmds::create_note,
@@ -44,7 +56,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             taxonomy_cmds::upsert_category,
             search_cmds::search_global,
         ])
-        .events(collect_events![DomainChanged])
+        .events(collect_events![DomainChanged, ReminderTriggered])
 }
 
 #[cfg(test)]

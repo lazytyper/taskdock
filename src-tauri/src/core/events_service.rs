@@ -124,6 +124,14 @@ pub struct ValidInput {
     pub rule: Option<Option<RRule>>,
 }
 
+/// IANA-Name der Systemzeitzone; `UTC`, falls sie nicht ermittelt werden kann.
+pub fn system_timezone() -> String {
+    iana_time_zone::get_timezone()
+        .ok()
+        .filter(|name| name.parse::<chrono_tz::Tz>().is_ok())
+        .unwrap_or_else(|| "UTC".to_string())
+}
+
 pub fn iso(dt: DateTime<Utc>) -> String {
     dt.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
