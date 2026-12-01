@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-events-in-range"
+description = "Enables the list_events_in_range command without any pre-configured scope."
+commands.allow = ["list_events_in_range"]
+
+[[permission]]
+identifier = "deny-list-events-in-range"
+description = "Denies the list_events_in_range command without any pre-configured scope."
+commands.deny = ["list_events_in_range"]

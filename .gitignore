@@ -1,0 +1,17 @@
+# Node / Vite
+node_modules/
+dist/
+*.local
+.vite/
+
+# Paraglide (generiert per `pnpm i18n`)
+src/lib/i18n/paraglide/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Editor / OS
+.DS_Store
+.idea/
+*.swp

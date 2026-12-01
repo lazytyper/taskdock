@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+/* Dark-Variante folgt dem aufgelösten Theme am <html>-Element, nicht nur der OS-Einstellung. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Design-Tokens: Komponenten nutzen ausschließlich diese semantischen Farben,
+ * damit Light/Dark (und später High-Contrast) nur hier gepflegt werden.
+ */
+:root {
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f0f2f5;
+  --color-border: #e2e5ea;
+  --color-text: #1b1f24;
+  --color-text-muted: #5f6b7a;
+  --color-accent: #2563eb;
+  --color-accent-contrast: #ffffff;
+  --color-accent-soft: #e0eaff;
+  --color-danger: #c62828;
+  --color-danger-soft: #fdecec;
+  --color-focus: #2563eb;
+  --shadow-elevated: 0 1px 2px rgb(16 24 40 / 6%), 0 4px 12px rgb(16 24 40 / 6%);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #121418;
+  --color-surface: #1a1d23;
+  --color-surface-muted: #22262d;
+  --color-border: #2e333b;
+  --color-text: #e6e9ee;
+  --color-text-muted: #9aa4b2;
+  --color-accent: #6b9bff;
+  --color-accent-contrast: #0b1220;
+  --color-accent-soft: #1e2a44;
+  --color-danger: #ff6b6b;
+  --color-danger-soft: #3a1f22;
+  --color-focus: #8fb3ff;
+  --shadow-elevated: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 12px rgb(0 0 0 / 30%);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-muted: var(--color-surface-muted);
+  --color-border: var(--color-border);
+  --color-fg: var(--color-text);
+  --color-fg-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent);
+  --color-accent-contrast: var(--color-accent-contrast);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --shadow-elevated: var(--shadow-elevated);
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", "Cantarell", "Ubuntu", sans-serif;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
