@@ -142,6 +142,7 @@ pub struct EventSummary {
     pub is_exception: bool,
     /// Regel der zugehörigen Serie (`FREQ=…`), sofern vorhanden.
     pub recurrence_rrule: Option<String>,
+    pub tags: Vec<TagRef>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

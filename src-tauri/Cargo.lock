@@ -3758,12 +3758,9 @@ dependencies = [
  "specta-typescript",
  "tauri",
  "tauri-build",
-<<<<<<< HEAD
- "tauri-plugin-opener",
-=======
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
+ "tauri-plugin-opener",
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
@@ -3899,19 +3896,6 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
-name = "tauri-plugin-opener"
-version = "2.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54592c6718b42ab198bf11bda6a428a3553ca2f2f8e506df56f6a063ec328331"
-dependencies = [
- "dunce",
- "glob",
- "objc2-app-kit",
- "objc2-foundation",
- "open",
- "schemars 0.8.22",
-=======
 name = "tauri-plugin-dialog"
 version = "2.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3920,17 +3904,10 @@ dependencies = [
  "log",
  "raw-window-handle",
  "rfd",
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
  "serde",
  "serde_json",
  "tauri",
  "tauri-plugin",
-<<<<<<< HEAD
- "thiserror 2.0.21",
- "url",
- "windows",
- "zbus",
-=======
  "tauri-plugin-fs",
  "thiserror 2.0.21",
  "url",
@@ -3978,7 +3955,28 @@ dependencies = [
  "time",
  "url",
  "zbus 5.19.0",
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
+]
+
+[[package]]
+name = "tauri-plugin-opener"
+version = "2.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54592c6718b42ab198bf11bda6a428a3553ca2f2f8e506df56f6a063ec328331"
+dependencies = [
+ "dunce",
+ "glob",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "open",
+ "schemars 0.8.22",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+ "url",
+ "windows",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -5199,18 +5197,12 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow",
-<<<<<<< HEAD
- "zbus_macros",
-=======
  "zbus_macros 5.19.0",
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
  "zbus_names",
  "zvariant",
 ]
 
 [[package]]
-<<<<<<< HEAD
-=======
 name = "zbus"
 version = "6.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5238,7 +5230,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 name = "zbus_macros"
 version = "5.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5254,8 +5245,6 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
-=======
 name = "zbus_macros"
 version = "6.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5268,7 +5257,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 name = "zbus_names"
 version = "4.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5280,8 +5268,6 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
-=======
 name = "zbus_utils"
 version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5295,7 +5281,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 name = "zcheapstr"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5371,8 +5356,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
-<<<<<<< HEAD
-=======
 name = "zruntime"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5386,7 +5369,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
 name = "zvariant"
 version = "5.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

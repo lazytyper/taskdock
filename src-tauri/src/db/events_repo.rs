@@ -320,3 +320,37 @@ pub fn delete_rule(tx: &Transaction<'_>, rule_id: &str) -> CoreResult<()> {
     tx.execute("DELETE FROM recurrence_rules WHERE id = ?1", [rule_id])?;
     Ok(())
 }
+
+/// Tags je Termin-ID für mehrere Termine in einer Abfrage.
+pub fn tags_for_events(
+    conn: &Connection,
+    ids: &[String],
+) -> CoreResult<std::collections::HashMap<String, Vec<crate::core::models::TagRef>>> {
+    let mut out: std::collections::HashMap<String, Vec<crate::core::models::TagRef>> =
+        std::collections::HashMap::new();
+    for chunk in ids.chunks(500) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT it.item_id, t.id, t.name, t.color
+             FROM item_tags it JOIN tags t ON t.id = it.tag_id
+             WHERE it.item_type = 'event' AND it.item_id IN ({marks})
+             ORDER BY t.name COLLATE NOCASE"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                crate::core::models::TagRef {
+                    id: r.get(1)?,
+                    name: r.get(2)?,
+                    color: r.get(3)?,
+                },
+            ))
+        })?;
+        for row in rows {
+            let (item, tag) = row?;
+            out.entry(item).or_default().push(tag);
+        }
+    }
+    Ok(out)
+}

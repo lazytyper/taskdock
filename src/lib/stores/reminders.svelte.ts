@@ -1,6 +1,6 @@
 import { commands, events, type ReminderDto } from "../bindings";
 import { call, errorMessage, isTauri } from "../ipc/client";
-import { calendar } from "./calendar.svelte";
+import { focus } from "./focus.svelte";
 import { shell } from "./shell.svelte";
 
 export interface ActiveReminder {
@@ -70,8 +70,7 @@ export class RemindersStore {
   /** Springt zum zugehörigen Termin bzw. zur Aufgabe und quittiert die Erinnerung. */
   async open(reminder: ReminderDto): Promise<void> {
     if (reminder.item_type === "event") {
-      shell.navigate("calendar");
-      void calendar.revealEvent(reminder.item_id);
+      focus.open({ type: "event", id: reminder.item_id });
     } else if (reminder.item_type === "task") {
       shell.navigate("tasks");
     }

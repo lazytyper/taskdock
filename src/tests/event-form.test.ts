@@ -24,6 +24,11 @@ describe("formToInput", () => {
     expect(r.input).toMatchObject({ title: "Test", location: "Raum 1", reminder_minutes: 15, timezone: "Europe/Berlin", recurrence_rrule: null });
   });
 
+  it("sendet Kategorie und Tags aus dem Formular", () => {
+    const r = formToInput(base({ categoryId: "c1", tags: ["team", "wöchentlich"] }), ctx);
+    expect(r).toMatchObject({ ok: true, input: { category_id: "c1", tags: ["team", "wöchentlich"] } });
+  });
+
   it("verlangt Titel und gültige Reihenfolge", () => {
     expect(formToInput(base({ title: "  " }), ctx)).toEqual({ ok: false, problem: "title" });
     expect(formToInput(base({ endTime: "08:00" }), ctx)).toEqual({ ok: false, problem: "order" });
@@ -72,8 +77,9 @@ describe("Formular-Vorbelegung", () => {
       original_start_at: null,
       is_exception: false,
       recurrence_rrule: "FREQ=WEEKLY;BYDAY=WE",
+      tags: [{ id: "t1", name: "team", color: null }],
     } as EventSummary);
-    expect(form).toMatchObject({ title: "Meeting", startTime: "14:30", endTime: "15:00", reminder: 10, color: "#DC2626" });
+    expect(form).toMatchObject({ title: "Meeting", startTime: "14:30", endTime: "15:00", reminder: 10, color: "#DC2626", tags: ["team"], categoryId: null });
     expect(form.recurrence).toMatchObject({ freq: "weekly", weekdays: ["WE"] });
   });
 

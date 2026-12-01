@@ -7,9 +7,14 @@
   import TimeGrid from "../components/calendar/TimeGrid.svelte";
   import { m } from "../i18n/index.svelte";
   import { calendar } from "../stores/calendar.svelte";
+  import { focus } from "../stores/focus.svelte";
   import type { CalendarMode } from "../utils/calendar-range";
 
   $effect(() => calendar.start());
+  $effect(() => {
+    const target = focus.take("event");
+    if (target) void calendar.revealEvent(target.id);
+  });
   $effect(() => {
     void calendar.rangeKey;
     void calendar.reload();

@@ -30,6 +30,7 @@ fn input(title: &str, start: &str, end: &str) -> UpsertEventInput {
         status: None,
         reminder_minutes: None,
         recurrence_rrule: None,
+        tags: None,
     }
 }
 
@@ -703,4 +704,107 @@ fn oversized_or_garbage_input_is_rejected_gracefully() {
         .is_err());
     let huge = "x".repeat(11 * 1024 * 1024);
     assert!(core.import_ics(&huge, "UTC", IcsDuplicates::Skip).is_err());
+}
+
+#[test]
+fn categories_and_tags_for_events() {
+    use super::models::CategoryInput;
+
+    let (_d, core) = open();
+    let category = core
+        .upsert_category(&CategoryInput {
+            id: None,
+            name: "Arbeit".into(),
+            color: Some("#3B82F6".into()),
+        })
+        .unwrap();
+
+    let mut i = input(
+        "Stand-up",
+        "2026-03-23T08:00:00.000Z",
+        "2026-03-23T08:30:00.000Z",
+    );
+    i.recurrence_rrule = Some("FREQ=WEEKLY;BYDAY=MO".into());
+    i.category_id = Some(category.id.clone());
+    i.tags = Some(vec!["Team".into(), "wöchentlich".into()]);
+    let master = core.create_event(&i).unwrap();
+    assert_eq!(master.category_id.as_deref(), Some(category.id.as_str()));
+    assert_eq!(master.tags.len(), 2);
+
+    let range = ("2026-03-22T00:00:00.000Z", "2026-04-13T00:00:00.000Z");
+    let list = core.list_events_in_range(range.0, range.1).unwrap();
+    assert!(list.iter().all(|e| e.tags.len() == 2));
+
+    let slot = "2026-03-30T07:00:00.000Z";
+    let mut single = input(
+        "Stand-up (später)",
+        "2026-03-30T09:00:00.000Z",
+        "2026-03-30T09:30:00.000Z",
+    );
+    single.category_id = Some(category.id.clone());
+    let over = core
+        .update_event(&master.id, &single, EventScope::This, Some(slot))
+        .unwrap();
+    assert_eq!(
+        over.tags
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Team", "wöchentlich"],
+        "neue Einzelinstanz erbt die Tags der Serie"
+    );
+
+    let mut retag = i.clone();
+    retag.tags = Some(vec!["Team".into()]);
+    core.update_event(
+        &master.id,
+        &retag,
+        EventScope::All,
+        Some("2026-03-23T08:00:00.000Z"),
+    )
+    .unwrap();
+    assert_eq!(core.get_event(&master.id).unwrap().tags.len(), 1);
+    assert_eq!(
+        core.get_event(&over.id).unwrap().tags.len(),
+        2,
+        "Einzelinstanz behält ihre eigenen Tags"
+    );
+
+    let mut keep = i.clone();
+    keep.tags = None;
+    keep.title = "Stand-up!".into();
+    core.update_event(
+        &master.id,
+        &keep,
+        EventScope::All,
+        Some("2026-03-23T08:00:00.000Z"),
+    )
+    .unwrap();
+    assert_eq!(
+        core.get_event(&master.id).unwrap().tags.len(),
+        1,
+        "None lässt Tags unverändert"
+    );
+
+    let mut bad = i.clone();
+    bad.recurrence_rrule = None;
+    bad.category_id = Some("gibt-es-nicht".into());
+    assert!(core.create_event(&bad).is_err());
+    bad.category_id = None;
+    bad.tags = Some(vec!["#".into()]);
+    assert!(core.create_event(&bad).is_err());
+
+    core.delete_event(&master.id, EventScope::All, None)
+        .unwrap();
+    let left: i64 = core
+        .db
+        .read(|c| {
+            Ok(c.query_row(
+                "SELECT COUNT(*) FROM item_tags WHERE item_type = 'event' AND item_id = ?1",
+                [&master.id],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(left, 0);
 }

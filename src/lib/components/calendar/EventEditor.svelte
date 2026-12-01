@@ -2,8 +2,12 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Repeat from "@lucide/svelte/icons/repeat";
   import X from "@lucide/svelte/icons/x";
-  import type { EventScope } from "../../bindings";
+  import { commands, type EventScope, type TaxonomyBundle, type TagRef } from "../../bindings";
   import { formatDate, m } from "../../i18n/index.svelte";
+  import { call, errorMessage } from "../../ipc/client";
+  import { Resource } from "../../stores/resource.svelte";
+  import CategoryPicker from "../notes/CategoryPicker.svelte";
+  import TagEditor from "../notes/TagEditor.svelte";
   import { calendar, isSeriesMember, type EditorState } from "../../stores/calendar.svelte";
   import { addDays } from "../../utils/dates";
   import { EVENT_COLORS, REMINDER_PRESETS, formToInput, toggleAllDay, type EventForm, type FormProblem } from "../../utils/event-form";
@@ -22,6 +26,11 @@
   let saving = $state(false);
   let scopeStep = $state<"save" | "delete" | null>(null);
   let height = $state(0);
+  let taxonomyError = $state<string | null>(null);
+
+  const taxonomy = new Resource<TaxonomyBundle>(() => call(() => commands.listTaxonomy()), ["taxonomy"]);
+  $effect(() => taxonomy.start());
+  const tagRefs = $derived<TagRef[]>(form.tags.map((name) => ({ id: name, name, color: null })));
 
   const WIDTH = 344;
   const series = $derived(event !== null && isSeriesMember(event));
@@ -70,6 +79,17 @@
     node.select();
   }
 
+  async function createCategory(name: string): Promise<void> {
+    taxonomyError = null;
+    try {
+      form.categoryId = (await call(() => commands.upsertCategory({ id: null, name, color: null }))).id;
+    } catch (err) {
+      const existing = taxonomy.data?.categories.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+      if (existing) form.categoryId = existing.id;
+      else taxonomyError = errorMessage(err);
+    }
+  }
+
   function markRecurrence() {
     recurrenceDirty = true;
   }
@@ -77,7 +97,6 @@
   async function save(scope: EventScope) {
     const result = formToInput(form, {
       timezone: calendar.timeZoneFor(event),
-      categoryId: event?.category_id,
       status: event?.status,
       recurrenceDirty,
     });
@@ -317,6 +336,20 @@
         ></button>
       {/each}
     </div>
+  </div>
+
+  <div class="flex flex-col gap-1.5">
+    <span class={label}>{m.notes_category()}</span>
+    <CategoryPicker
+      categories={taxonomy.data?.categories ?? []}
+      value={form.categoryId}
+      onchange={(id) => (form.categoryId = id)}
+      oncreate={createCategory}
+    />
+    <TagEditor tags={tagRefs} suggestions={taxonomy.data?.tags ?? []} onchange={(names) => (form.tags = names)} />
+    {#if taxonomyError}
+      <p class="text-xs text-danger" role="alert">{taxonomyError}</p>
+    {/if}
   </div>
 
   <div>

@@ -14,6 +14,27 @@ export const commands = {
 	parseQuickInput: (raw: string, nowIso: string, options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso }, options)),
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
 	listEventsInRange: (rangeStart: string, rangeEnd: string, options?: InvokeOptions) => typedError<EventSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_events_in_range", { rangeStart, rangeEnd }, options)),
+	getEvent: (id: string, options?: InvokeOptions) => typedError<EventDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_event", { id }, options)),
+	createEvent: (input: UpsertEventInput_Deserialize, options?: InvokeOptions) => typedError<EventDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_event", { input }, options)),
+	/**
+	 *  `occurrence_start_at` ist bei `scope = this` für Instanzen einer Serie erforderlich
+	 *  (Beginn der Instanz vor der Änderung); bei `all` optional als Bezugsinstanz.
+	 */
+	updateEvent: (id: string, input: UpsertEventInput_Deserialize, scope: EventScope, occurrenceStartAt: string | null, options?: InvokeOptions) => typedError<EventDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_event", { id, input, scope, occurrenceStartAt }, options)),
+	deleteEvent: (id: string, scope: EventScope, occurrenceStartAt: string | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_event", { id, scope, occurrenceStartAt }, options)),
+	/**
+	 *  Öffnet den nativen Dateidialog (Rust-seitig, ohne Dateisystem-Capability im Frontend),
+	 *  liest die gewählte `.ics`-Datei und importiert sie. `None`, wenn der Dialog abgebrochen wurde.
+	 */
+	importIcsFile: (replaceExisting: boolean, options?: InvokeOptions) => typedError<IcsImportReport | null, IpcError_Serialize>(__TAURI_INVOKE("import_ics_file", { replaceExisting }, options)),
+	/**  Exportiert alle Termine in eine vom Nutzer gewählte Datei; liefert den Dateinamen. */
+	exportIcsFile: (options?: InvokeOptions) => typedError<string | null, IpcError_Serialize>(__TAURI_INVOKE("export_ics_file", undefined, options)),
+	systemTimeZone: (options?: InvokeOptions) => typedError<string, IpcError_Serialize>(__TAURI_INVOKE("system_time_zone", undefined, options)),
+	/**  Vor dem App-Start fällig gewordene, noch offene Erinnerungen (Aufgaben und Termine). */
+	listMissedReminders: (options?: InvokeOptions) => typedError<ReminderDto_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_missed_reminders", undefined, options)),
+	listPendingReminders: (limit: number | null, options?: InvokeOptions) => typedError<ReminderDto_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_pending_reminders", { limit }, options)),
+	snoozeReminder: (id: string, minutes: number | null, options?: InvokeOptions) => typedError<ReminderDto_Serialize, IpcError_Serialize>(__TAURI_INVOKE("snooze_reminder", { id, minutes }, options)),
+	dismissReminder: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("dismiss_reminder", { id }, options)),
 	listNotes: (filter: NoteFilter_Deserialize, options?: InvokeOptions) => typedError<NoteSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_notes", { filter }, options)),
 	getNote: (id: string, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_note", { id }, options)),
 	createNote: (input: NoteCreateInput_Deserialize, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_note", { input }, options)),
@@ -32,6 +53,7 @@ export const commands = {
 /** Events */
 export const events = {
 	domainChanged: makeEvent<DomainChanged, DomainChanged>("domain:changed"),
+	reminderTriggered: makeEvent<ReminderTriggered_Serialize, ReminderTriggered_Deserialize>("reminder:triggered"),
 };
 
 /* Types */
@@ -95,6 +117,58 @@ export type DomainEntity = "task" | "event" | "note" | "taxonomy" | "reminder" |
 
 export type ErrorCode = "Validation" | "NotFound" | "Conflict" | "Database" | "Io" | "PlatformUnsupported";
 
+export type EventDetail = EventDetail_Serialize | EventDetail_Deserialize;
+
+export type EventDetail_Deserialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	location: string,
+	category_id?: string | null,
+	color?: string | null,
+	start_at: string,
+	end_at: string,
+	is_all_day: boolean,
+	timezone: string,
+	status: EventStatus,
+	reminder_minutes?: number | null,
+	recurrence_rrule?: string | null,
+	exception_dates: string[],
+	series_id?: string | null,
+	original_start_at?: string | null,
+	tags: TagRef_Deserialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+export type EventDetail_Serialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	location: string,
+	category_id: string | null,
+	color: string | null,
+	start_at: string,
+	end_at: string,
+	is_all_day: boolean,
+	timezone: string,
+	status: EventStatus,
+	reminder_minutes: number | null,
+	recurrence_rrule: string | null,
+	exception_dates: string[],
+	series_id: string | null,
+	original_start_at: string | null,
+	tags: TagRef_Serialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+export type EventScope = 
+/**  Nur diese Instanz (bei Einzelterminen identisch mit `All`). */
+"this" | 
+/**  Die gesamte Serie. */
+"all";
+
 export type EventStatus = "confirmed" | "tentative" | "canceled";
 
 export type EventSummary = EventSummary_Serialize | EventSummary_Deserialize;
@@ -109,7 +183,20 @@ export type EventSummary_Deserialize = {
 	timezone: string,
 	status: EventStatus,
 	category_id?: string | null,
+	/**  Instanz einer laufenden Serie (nicht: bereits abgespaltene Einzelinstanz). */
 	is_recurring: boolean,
+	description_md: string,
+	color?: string | null,
+	reminder_minutes?: number | null,
+	/**  Serien-Termin, zu dem diese Instanz gehört (auch bei Einzelinstanzen). */
+	series_id?: string | null,
+	/**  Ursprünglicher Beginn des Serien-Slots (UTC); identifiziert die Instanz. */
+	original_start_at?: string | null,
+	/**  Abgespaltene Einzelinstanz einer Serie (eigener Datensatz). */
+	is_exception: boolean,
+	/**  Regel der zugehörigen Serie (`FREQ=…`), sofern vorhanden. */
+	recurrence_rrule?: string | null,
+	tags: TagRef_Deserialize[],
 };
 
 export type EventSummary_Serialize = {
@@ -122,7 +209,20 @@ export type EventSummary_Serialize = {
 	timezone: string,
 	status: EventStatus,
 	category_id: string | null,
+	/**  Instanz einer laufenden Serie (nicht: bereits abgespaltene Einzelinstanz). */
 	is_recurring: boolean,
+	description_md: string,
+	color: string | null,
+	reminder_minutes: number | null,
+	/**  Serien-Termin, zu dem diese Instanz gehört (auch bei Einzelinstanzen). */
+	series_id: string | null,
+	/**  Ursprünglicher Beginn des Serien-Slots (UTC); identifiziert die Instanz. */
+	original_start_at: string | null,
+	/**  Abgespaltene Einzelinstanz einer Serie (eigener Datensatz). */
+	is_exception: boolean,
+	/**  Regel der zugehörigen Serie (`FREQ=…`), sofern vorhanden. */
+	recurrence_rrule: string | null,
+	tags: TagRef_Serialize[],
 };
 
 export type HealthInfo = {
@@ -132,6 +232,13 @@ export type HealthInfo = {
 	fts5_available: boolean,
 	db_path: string,
 	os: string,
+};
+
+export type IcsImportReport = {
+	created: number,
+	replaced: number,
+	skipped: number,
+	warnings: string[],
 };
 
 /**  Einheitliches, serialisierbares Fehlerobjekt für alle IPC-Commands. */
@@ -385,6 +492,56 @@ export type ParsedToken = {
 	text: string,
 };
 
+export type ReminderDto = ReminderDto_Serialize | ReminderDto_Deserialize;
+
+export type ReminderDto_Deserialize = {
+	id: string,
+	item_type: ItemType,
+	item_id: string,
+	title: string,
+	trigger_at: string,
+	/**  Beginn des Termins bzw. Fälligkeit der Aufgabe, auf die sich die Erinnerung bezieht. */
+	item_at?: string | null,
+	offset_minutes?: number | null,
+	status: ReminderStatus,
+};
+
+export type ReminderDto_Serialize = {
+	id: string,
+	item_type: ItemType,
+	item_id: string,
+	title: string,
+	trigger_at: string,
+	/**  Beginn des Termins bzw. Fälligkeit der Aufgabe, auf die sich die Erinnerung bezieht. */
+	item_at: string | null,
+	offset_minutes: number | null,
+	status: ReminderStatus,
+};
+
+export type ReminderStatus = "pending" | "snoozed" | "fired" | "dismissed";
+
+/**
+ *  Eine Erinnerung ist fällig geworden (zusätzlich zur Betriebssystem-Benachrichtigung);
+ *  das Frontend zeigt daraus ein Banner mit „Später erinnern“ / „Erledigt“.
+ */
+export type ReminderTriggered = ReminderTriggered_Serialize | ReminderTriggered_Deserialize;
+
+/**
+ *  Eine Erinnerung ist fällig geworden (zusätzlich zur Betriebssystem-Benachrichtigung);
+ *  das Frontend zeigt daraus ein Banner mit „Später erinnern“ / „Erledigt“.
+ */
+export type ReminderTriggered_Deserialize = {
+	reminder: ReminderDto_Deserialize,
+};
+
+/**
+ *  Eine Erinnerung ist fällig geworden (zusätzlich zur Betriebssystem-Benachrichtigung);
+ *  das Frontend zeigt daraus ein Banner mit „Später erinnern“ / „Erledigt“.
+ */
+export type ReminderTriggered_Serialize = {
+	reminder: ReminderDto_Serialize,
+};
+
 export type SearchFilter = SearchFilter_Serialize | SearchFilter_Deserialize;
 
 export type SearchFilter_Deserialize = {
@@ -562,6 +719,64 @@ export type TaxonomyBundle_Serialize = {
 export type ThemePreference = "system" | "light" | "dark";
 
 export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range";
+
+export type UpsertEventInput = UpsertEventInput_Serialize | UpsertEventInput_Deserialize;
+
+export type UpsertEventInput_Deserialize = {
+	title: string,
+	description_md?: string,
+	location?: string,
+	category_id?: string | null,
+	/**  `#RRGGBB`; ohne Angabe gilt die Kategoriefarbe bzw. die Akzentfarbe. */
+	color?: string | null,
+	/**  ISO-8601 UTC (`…Z`). Ganztägig: lokaler Mitternachts-Beginn und exklusives Ende. */
+	start_at: string,
+	end_at: string,
+	is_all_day?: boolean,
+	/**  IANA-Zeitzone, in der Wiederholungen als Wandzeit gerechnet werden. */
+	timezone: string,
+	status?: EventStatus | null,
+	/**  Minuten vor Beginn; `0` = zum Beginn, `None` = keine Erinnerung. */
+	reminder_minutes?: number | null,
+	/**
+	 *  RFC-5545-Regel ohne `RRULE:`-Präfix. Bei Updates: `None` = unverändert,
+	 *  leerer Text = Wiederholung entfernen.
+	 */
+	recurrence_rrule?: string | null,
+	/**
+	 *  Tag-Namen. `None` = unverändert (beim Anlegen: keine; bei einer neuen Einzelinstanz:
+	 *  Tags der Serie übernehmen), `Some` setzt die Tags exakt.
+	 */
+	tags?: string[] | null,
+};
+
+export type UpsertEventInput_Serialize = {
+	title: string,
+	description_md: string,
+	location: string,
+	category_id: string | null,
+	/**  `#RRGGBB`; ohne Angabe gilt die Kategoriefarbe bzw. die Akzentfarbe. */
+	color: string | null,
+	/**  ISO-8601 UTC (`…Z`). Ganztägig: lokaler Mitternachts-Beginn und exklusives Ende. */
+	start_at: string,
+	end_at: string,
+	is_all_day: boolean,
+	/**  IANA-Zeitzone, in der Wiederholungen als Wandzeit gerechnet werden. */
+	timezone: string,
+	status: EventStatus | null,
+	/**  Minuten vor Beginn; `0` = zum Beginn, `None` = keine Erinnerung. */
+	reminder_minutes: number | null,
+	/**
+	 *  RFC-5545-Regel ohne `RRULE:`-Präfix. Bei Updates: `None` = unverändert,
+	 *  leerer Text = Wiederholung entfernen.
+	 */
+	recurrence_rrule: string | null,
+	/**
+	 *  Tag-Namen. `None` = unverändert (beim Anlegen: keine; bei einer neuen Einzelinstanz:
+	 *  Tags der Serie übernehmen), `Some` setzt die Tags exakt.
+	 */
+	tags: string[] | null,
+};
 
 export type WeekStart = "monday" | "sunday";
 

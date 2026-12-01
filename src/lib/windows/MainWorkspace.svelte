@@ -44,13 +44,8 @@
 
   const ActiveView = $derived([...primary, ...secondary].find((item) => item.id === shell.view)?.view ?? TodayView);
 
-  /** Alt+1 … Alt+8 springt direkt zu den Bereichen, Strg/Cmd+3 zum Kalender. */
+  /** Alt+1 … Alt+8 springt direkt zu den Bereichen. */
   function onKeydown(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === "3") {
-      event.preventDefault();
-      shell.navigate("calendar");
-      return;
-    }
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
     const index = Number.parseInt(event.key, 10) - 1;
     const item = [...primary, ...secondary][index];

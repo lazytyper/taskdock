@@ -1,8 +1,9 @@
 import { focus } from "../stores/focus.svelte";
 import { shell, type ViewId } from "../stores/shell.svelte";
 
-/** Strg+Ziffer → Bereich. Weitere Bereiche (z. B. Strg+1–3) hier ergänzen. */
+/** Strg+Ziffer → Bereich. Weitere Bereiche hier ergänzen. */
 const CTRL_DIGIT_VIEWS: Partial<Record<string, ViewId>> = {
+  "3": "calendar",
   "4": "notes",
 };
 

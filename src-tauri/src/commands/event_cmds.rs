@@ -18,6 +18,7 @@ fn announce(app: &AppHandle, ids: Vec<String>) {
     for (entity, ids) in [
         (DomainEntity::Event, ids.clone()),
         (DomainEntity::Reminder, ids),
+        (DomainEntity::Taxonomy, Vec::new()),
     ] {
         if let Err(err) = DomainChanged::new(entity, ids).emit(app) {
             tracing::warn!(%err, "domain:changed konnte nicht gesendet werden");

@@ -26,12 +26,9 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-<<<<<<< HEAD
         .plugin(tauri_plugin_opener::init())
-=======
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
->>>>>>> 0c4a450 (IPC-Commands, Reminder-Scheduler, Benachrichtigungen, Dialoge, Bindings)
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);

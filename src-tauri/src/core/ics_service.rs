@@ -107,6 +107,7 @@ fn to_input(
         status: Some(status_of(ev)),
         reminder_minutes: ev.alarm_minutes,
         recurrence_rrule: rule_text,
+        tags: None,
     };
     validate_input(&input)
         .map(|v| (v, exdates))

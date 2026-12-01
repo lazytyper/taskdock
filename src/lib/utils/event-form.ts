@@ -17,6 +17,9 @@ export interface EventForm {
   color: string | null;
   reminder: number | null;
   recurrence: RecurrenceDraft;
+  categoryId: string | null;
+  /** Tag-Namen (ohne `#`). */
+  tags: string[];
 }
 
 export const REMINDER_PRESETS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880] as const;
@@ -54,6 +57,8 @@ export function formFromRange(range: TimeRange, allDay: boolean): EventForm {
     color: null,
     reminder: null,
     recurrence: rruleToDraft(null),
+    categoryId: null,
+    tags: [],
   };
 }
 
@@ -67,6 +72,8 @@ export function formFromSummary(event: EventSummary): EventForm {
     color: event.color ?? null,
     reminder: event.reminder_minutes ?? null,
     recurrence: rruleToDraft(event.recurrence_rrule),
+    categoryId: event.category_id ?? null,
+    tags: event.tags.map((t) => t.name),
   };
 }
 
@@ -74,7 +81,6 @@ export type FormProblem = "title" | "start" | "end" | "order";
 
 export interface InputContext {
   timezone: string;
-  categoryId?: string | null;
   status?: EventSummary["status"];
   /** Nur senden, wenn der Nutzer die Wiederholung geändert hat (sonst bleibt sie unverändert). */
   recurrenceDirty: boolean;
@@ -106,7 +112,7 @@ export function formToInput(form: EventForm, ctx: InputContext): FormResult {
       title,
       description_md: form.description,
       location: form.location.trim(),
-      category_id: ctx.categoryId ?? null,
+      category_id: form.categoryId,
       color: form.color,
       ...range,
       is_all_day: form.allDay,
@@ -114,6 +120,7 @@ export function formToInput(form: EventForm, ctx: InputContext): FormResult {
       status: ctx.status ?? null,
       reminder_minutes: form.reminder,
       recurrence_rrule: ctx.recurrenceDirty ? (rule ?? "") : null,
+      tags: form.tags,
     },
   };
 }
@@ -139,5 +146,6 @@ export function inputFromSummary(event: EventSummary, range: TimeRange): UpsertE
     status: event.status,
     reminder_minutes: event.reminder_minutes ?? null,
     recurrence_rrule: null,
+    tags: null,
   };
 }

@@ -13,16 +13,18 @@ use rusqlite::Transaction;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::models::{EventStatus, EventSummary};
+use super::models::{EventStatus, EventSummary, ItemType, TagRef};
 use super::recurrence_engine::{self as engine, RRule, Series};
 use super::{reminders_service, AppCore};
 use crate::db::events_repo::{self, EventRow};
+use crate::db::taxonomy_repo;
 use crate::db::{new_id, now_utc_iso};
 use crate::error::{CoreError, CoreResult};
 
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_REMINDER_MINUTES: u32 = 60 * 24 * 28;
 const MAX_INSTANCES_PER_SERIES: usize = 2000;
+const MAX_TAGS: usize = 50;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct UpsertEventInput {
@@ -47,6 +49,10 @@ pub struct UpsertEventInput {
     /// RFC-5545-Regel ohne `RRULE:`-Präfix. Bei Updates: `None` = unverändert,
     /// leerer Text = Wiederholung entfernen.
     pub recurrence_rrule: Option<String>,
+    /// Tag-Namen. `None` = unverändert (beim Anlegen: keine; bei einer neuen Einzelinstanz:
+    /// Tags der Serie übernehmen), `Some` setzt die Tags exakt.
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -76,13 +82,24 @@ pub struct EventDetail {
     pub exception_dates: Vec<String>,
     pub series_id: Option<String>,
     pub original_start_at: Option<String>,
+    pub tags: Vec<TagRef>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl EventDetail {
+    fn from_row(row: EventRow, tags: Vec<TagRef>) -> Self {
+        Self {
+            tags,
+            ..Self::from(row)
+        }
+    }
 }
 
 impl From<EventRow> for EventDetail {
     fn from(row: EventRow) -> Self {
         Self {
+            tags: Vec::new(),
             id: row.id,
             title: row.title,
             description_md: row.description_md,
@@ -122,6 +139,7 @@ pub struct ValidInput {
     pub reminder_minutes: Option<u32>,
     /// `None` = unverändert, `Some(None)` = entfernen, `Some(Some(r))` = setzen.
     pub rule: Option<Option<RRule>>,
+    pub tags: Option<Vec<String>>,
 }
 
 /// IANA-Name der Systemzeitzone; `UTC`, falls sie nicht ermittelt werden kann.
@@ -175,6 +193,21 @@ pub fn validate_input(input: &UpsertEventInput) -> CoreResult<ValidInput> {
             "Vorlauf ist zu groß (maximal 4 Wochen)",
         ));
     }
+    let tags = match &input.tags {
+        None => None,
+        Some(names) => {
+            if names.len() > MAX_TAGS {
+                return Err(CoreError::validation(
+                    "tags",
+                    format!("Höchstens {MAX_TAGS} Tags"),
+                ));
+            }
+            for name in names {
+                taxonomy_repo::normalize_tag_name(name)?;
+            }
+            Some(names.clone())
+        }
+    };
     let rule = match input.recurrence_rrule.as_deref().map(str::trim) {
         None => None,
         Some("") => Some(None),
@@ -194,6 +227,7 @@ pub fn validate_input(input: &UpsertEventInput) -> CoreResult<ValidInput> {
         status: input.status.unwrap_or(EventStatus::Confirmed),
         reminder_minutes: input.reminder_minutes,
         rule,
+        tags,
     })
 }
 
@@ -294,6 +328,13 @@ pub fn create_override_in_tx(
     row.series_id = Some(master.id.clone());
     row.original_start_at = Some(slot.clone());
     events_repo::insert(tx, &row)?;
+    if v.tags.is_none() {
+        let inherited: Vec<String> = taxonomy_repo::tags_for_item(tx, ItemType::Event, &master.id)?
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        taxonomy_repo::set_item_tags(tx, ItemType::Event, &row.id, &inherited)?;
+    }
     let mut exceptions = master.exception_dates.clone();
     if !exceptions.contains(&slot) {
         exceptions.push(slot);
@@ -305,6 +346,25 @@ pub fn create_override_in_tx(
     reminders_service::sync_event(tx, &row, Utc::now())?;
     reminders_service::sync_event(tx, &master, Utc::now())?;
     Ok(row)
+}
+
+fn ensure_category(conn: &rusqlite::Connection, category_id: Option<&str>) -> CoreResult<()> {
+    if let Some(id) = category_id {
+        if !taxonomy_repo::category_exists(conn, id)? {
+            return Err(CoreError::validation(
+                "category_id",
+                "Kategorie existiert nicht",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn apply_tags(conn: &rusqlite::Connection, id: &str, tags: Option<&[String]>) -> CoreResult<()> {
+    if let Some(names) = tags {
+        taxonomy_repo::set_item_tags(conn, ItemType::Event, id, names)?;
+    }
+    Ok(())
 }
 
 fn ensure_occurrence(master: &EventRow, occurrence: DateTime<Utc>) -> CoreResult<()> {
@@ -369,6 +429,8 @@ impl AppCore {
             masters.insert(id, rule);
         }
 
+        let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
+        let tags = self.db.read(|c| events_repo::tags_for_events(c, &ids))?;
         let mut out = Vec::new();
         for row in &rows {
             if let Some(series) = series_of(row)? {
@@ -379,6 +441,7 @@ impl AppCore {
                         iso(occ.end),
                         Some(iso(occ.start)),
                         &masters,
+                        &tags,
                     ));
                 }
             } else {
@@ -388,6 +451,7 @@ impl AppCore {
                     row.end_at.clone(),
                     row.original_start_at.clone(),
                     &masters,
+                    &tags,
                 ));
             }
         }
@@ -403,7 +467,11 @@ impl AppCore {
     }
 
     pub fn get_event(&self, id: &str) -> CoreResult<EventDetail> {
-        self.db.read(|c| events_repo::get(c, id)).map(Into::into)
+        self.db.read(|c| {
+            let row = events_repo::get(c, id)?;
+            let tags = taxonomy_repo::tags_for_item(c, ItemType::Event, &row.id)?;
+            Ok(EventDetail::from_row(row, tags))
+        })
     }
 
     pub fn create_event(&self, input: &UpsertEventInput) -> CoreResult<EventDetail> {
@@ -411,7 +479,12 @@ impl AppCore {
         if matches!(v.rule, Some(None)) {
             v.rule = None;
         }
-        let row = self.db.write(|tx| create_in_tx(tx, &v, None, &[]))?;
+        let row = self.db.write(|tx| {
+            ensure_category(tx, v.category_id.as_deref())?;
+            let row = create_in_tx(tx, &v, None, &[])?;
+            apply_tags(tx, &row.id, v.tags.as_deref())?;
+            Ok(row)
+        })?;
         self.reminder_waker().notify();
         self.get_event(&row.id)
     }
@@ -425,8 +498,9 @@ impl AppCore {
     ) -> CoreResult<EventDetail> {
         let v = validate_input(input)?;
         let result_id = self.db.write(|tx| {
+            ensure_category(tx, v.category_id.as_deref())?;
             let target = events_repo::get(tx, id)?;
-            match (
+            let saved = match (
                 target.series_id.clone(),
                 target.recurrence_rule_id.is_some(),
                 scope,
@@ -454,7 +528,9 @@ impl AppCore {
                     update_series_row(tx, &mut master, &v, reference)?;
                     Ok(master.id)
                 }
-            }
+            }?;
+            apply_tags(tx, &saved, v.tags.as_deref())?;
+            Ok(saved)
         })?;
         self.reminder_waker().notify();
         self.get_event(&result_id)
@@ -507,6 +583,7 @@ fn summary(
     end_at: String,
     original_start_at: Option<String>,
     masters: &HashMap<String, Option<String>>,
+    tags: &HashMap<String, Vec<TagRef>>,
 ) -> EventSummary {
     let is_series_instance = row.recurrence_rule_id.is_some();
     let series_id = if is_series_instance {
@@ -537,6 +614,7 @@ fn summary(
         original_start_at,
         is_exception: row.series_id.is_some(),
         recurrence_rrule,
+        tags: tags.get(&row.id).cloned().unwrap_or_default(),
     }
 }
 
