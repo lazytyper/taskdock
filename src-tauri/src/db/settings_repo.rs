@@ -27,6 +27,22 @@ pub fn apply_patch(conn: &Connection, patch: &SettingsPatch) -> CoreResult<Vec<&
     Ok(pairs.into_iter().map(|(k, _)| k).collect())
 }
 
+/// Liest einen einzelnen JSON-Wert; `None`, wenn der Key fehlt.
+pub fn load_json(conn: &Connection, key: &str) -> CoreResult<Option<String>> {
+    let mut stmt = conn.prepare_cached("SELECT value_json FROM settings WHERE key = ?1")?;
+    let mut rows = stmt.query(params![key])?;
+    Ok(rows.next()?.map(|r| r.get(0)).transpose()?)
+}
+
+pub fn store_json(conn: &Connection, key: &str, json: &str) -> CoreResult<()> {
+    conn.prepare_cached(
+        "INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+    )?
+    .execute(params![key, json, super::now_utc_iso()])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +84,21 @@ mod tests {
         })
         .unwrap();
         assert_eq!(t.db.read(load).unwrap().theme, ThemePreference::Light);
+    }
+
+    #[test]
+    fn raw_json_roundtrip() {
+        let t = open_temp();
+        assert_eq!(t.db.read(|c| load_json(c, "window_state")).unwrap(), None);
+        t.db.write(|tx| store_json(tx, "window_state", "{\"visible\":true}"))
+            .unwrap();
+        t.db.write(|tx| store_json(tx, "window_state", "{\"visible\":false}"))
+            .unwrap();
+        assert_eq!(
+            t.db.read(|c| load_json(c, "window_state"))
+                .unwrap()
+                .as_deref(),
+            Some("{\"visible\":false}")
+        );
     }
 }

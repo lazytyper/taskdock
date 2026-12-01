@@ -5,10 +5,20 @@
   import { formatDay, m } from "../../i18n/index.svelte";
   import { itemTypeLabel, priorityLabel, tokenKindLabel } from "../../i18n/labels";
   import { call, errorMessage, isTauri } from "../../ipc/client";
+  import { keymap } from "../../keyboard/keymap.svelte";
   import { captureStore } from "../../stores/capture.svelte";
   import { tasksStore } from "../../stores/tasks.svelte";
   import { toLocalIsoWithOffset } from "../../utils/dates";
   import { browserTimeZone } from "../../utils/taskInput";
+
+  interface Props {
+    /** Nach erfolgreichem Anlegen (z. B. um das Schnelleingabe-Fenster zu schließen). */
+    onsubmitted?: () => void;
+    /** Esc bei leerer Zeile bzw. nach dem Verwerfen. */
+    onclose?: () => void;
+  }
+
+  let { onsubmitted, onclose }: Props = $props();
 
   let raw = $state("");
   let dismissed = $state<DismissedToken[]>([]);
@@ -69,6 +79,7 @@
     if (request === lastFocus) return;
     lastFocus = request;
     input?.focus();
+    input?.select();
   });
 
   function reset() {
@@ -107,6 +118,7 @@
               ? m.capture_created_note({ title })
               : m.capture_created_task({ title });
       tasksStore.show(text, "info", created.item_type === "task");
+      onsubmitted?.();
     } catch (err) {
       parseError = errorMessage(err);
     } finally {
@@ -119,17 +131,10 @@
       event.preventDefault();
       reset();
       input?.blur();
+      onclose?.();
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       void submit();
-    }
-  }
-
-  function onWindowKeydown(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-      event.preventDefault();
-      input?.focus();
-      input?.select();
     }
   }
 
@@ -168,8 +173,6 @@
   });
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
-
 <div class="relative">
   {#if editing}
     <div class="mb-1.5 flex items-center gap-2 px-1 text-xs text-accent">
@@ -201,9 +204,11 @@
       aria-describedby="capture-preview"
       class="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-muted"
     />
+    {#if keymap.label("focus_capture")}
     <kbd class="hidden rounded border border-border px-1.5 py-0.5 text-[11px] text-fg-muted md:inline">
-      {m.capture_shortcut_hint()}
+      {keymap.label("focus_capture")}
     </kbd>
+    {/if}
     <button
       type="button"
       disabled={raw.trim() === "" || submitting}

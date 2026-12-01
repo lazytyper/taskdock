@@ -9,8 +9,21 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	health: (options?: InvokeOptions) => typedError<HealthInfo, IpcError_Serialize>(__TAURI_INVOKE("health", undefined, options)),
-	getSettings: (options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("get_settings", undefined, options)),
-	updateSettings: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("update_settings", { patch }, options)),
+	getSettings: (options?: InvokeOptions) => typedError<AppSettings_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_settings", undefined, options)),
+	updateSettings: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => typedError<AppSettings_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_settings", { patch }, options)),
+	getDesktopStatus: (options?: InvokeOptions) => typedError<DesktopStatus_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_desktop_status", undefined, options)),
+	listMonitors: (options?: InvokeOptions) => typedError<MonitorGeom_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_monitors", undefined, options)),
+	/**
+	 *  Prüft eine geplante Belegung auf Ungültiges, Reserviertes und Doppelbelegungen,
+	 *  ohne etwas zu speichern (Live-Feedback der Einstellungsseite).
+	 */
+	checkShortcuts: (bindings: ShortcutBinding_Deserialize[], options?: InvokeOptions) => typedError<ShortcutIssue_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("check_shortcuts", { bindings }, options)),
+	toggleWindow: (target: WindowRole, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("toggle_window", { target }, options)),
+	hideQuickCapture: (options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("hide_quick_capture", undefined, options)),
+	setQuickCaptureHeight: (height: number | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("set_quick_capture_height", { height }, options)),
+	/**  `None`, wenn sich der Zustand auf diesem System nicht ermitteln lässt. */
+	getAutostart: (options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("get_autostart", undefined, options)),
+	setAutostart: (enabled: boolean, options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("set_autostart", { enabled }, options)),
 	parseQuickInput: (raw: string, nowIso: string, dismissed: DismissedToken[], options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso, dismissed }, options)),
 	submitQuickInput: (commit: QuickCaptureCommit_Deserialize, options?: InvokeOptions) => typedError<CreatedItemRef, IpcError_Serialize>(__TAURI_INVOKE("submit_quick_input", { commit }, options)),
 	getTaskInputLine: (id: string, timezone: string, options?: InvokeOptions) => typedError<string, IpcError_Serialize>(__TAURI_INVOKE("get_task_input_line", { id, timezone }, options)),
@@ -50,6 +63,7 @@ export const commands = {
 /** Events */
 export const events = {
 	domainChanged: makeEvent<DomainChanged, DomainChanged>("domain:changed"),
+	quickCaptureOpened: makeEvent<QuickCaptureOpened, QuickCaptureOpened>("quick-capture:opened"),
 };
 
 /* Types */
@@ -59,10 +73,24 @@ export type AnchorMode =
 /**  Nächster Termin ab dem Erledigungszeitpunkt. */
 "completion";
 
-export type AppSettings = {
+export type AppSettings = AppSettings_Serialize | AppSettings_Deserialize;
+
+export type AppSettings_Deserialize = {
 	theme: ThemePreference,
 	locale: Locale,
 	week_start: WeekStart,
+	window: WindowSettings_Deserialize,
+	/**  Immer vollständig: genau ein Eintrag je Aktion. */
+	shortcuts: ShortcutBinding_Deserialize[],
+};
+
+export type AppSettings_Serialize = {
+	theme: ThemePreference,
+	locale: Locale,
+	week_start: WeekStart,
+	window: WindowSettings_Serialize,
+	/**  Immer vollständig: genau ein Eintrag je Aktion. */
+	shortcuts: ShortcutBinding_Serialize[],
 };
 
 export type Category = Category_Serialize | Category_Deserialize;
@@ -132,6 +160,37 @@ export type CreatedItemRef = {
 	title: string,
 };
 
+export type DesktopCapabilities = {
+	display_server: DisplayServer,
+	os: string,
+	/**  Darf die App Fenster selbst auf Bildschirmkoordinaten setzen und lesen? */
+	window_positioning: boolean,
+	always_on_top: FeatureSupport,
+	global_shortcuts: FeatureSupport,
+	/**  Mauszeiger-Abfrage für „am Bildschirmrand einblenden“. */
+	edge_reveal: boolean,
+	/**  Muss der Nutzer Tastenkürzel im Desktop selbst auf CLI-Befehle legen? */
+	needs_cli_shortcut_fallback: boolean,
+	hints: DesktopHint[],
+};
+
+/**  Hinweis-Codes; die Texte stehen in den i18n-Messages der UI. */
+export type DesktopHint = "wayland_no_positioning" | "wayland_no_global_shortcuts" | "wayland_always_on_top_limited" | "wayland_no_edge_reveal" | "xwayland_global_shortcuts_limited" | "unknown_session";
+
+export type DesktopStatus = DesktopStatus_Serialize | DesktopStatus_Deserialize;
+
+export type DesktopStatus_Deserialize = {
+	capabilities: DesktopCapabilities,
+	tray: TrayState,
+	shortcuts: ShortcutRegistration_Deserialize[],
+};
+
+export type DesktopStatus_Serialize = {
+	capabilities: DesktopCapabilities,
+	tray: TrayState,
+	shortcuts: ShortcutRegistration_Serialize[],
+};
+
 /**
  *  Vom Nutzer abgewähltes Chip. Identifiziert über Art und Text (nicht über die
  *  Position), damit die Abwahl beim Weitertippen stabil bleibt.
@@ -140,6 +199,12 @@ export type DismissedToken = {
 	kind: TokenKind,
 	text: string,
 };
+
+export type DisplayServer = "x11" | "wayland" | 
+/**  Wayland-Sitzung, in der die App per `GDK_BACKEND=x11` als X11-Client läuft. */
+"xwayland" | "windows" | "macos" | "unknown";
+
+export type DockSide = "left" | "right";
 
 /**
  *  Invalidierungs-Signal nach erfolgreichen Schreiboperationen; Fenster laden
@@ -183,6 +248,14 @@ export type EventSummary_Serialize = {
 	category_id: string | null,
 	is_recurring: boolean,
 };
+
+export type FeatureSupport = 
+/**  Funktioniert wie beschrieben. */
+"supported" | 
+/**  Je nach Compositor/Fenstermanager; wird versucht, aber nicht garantiert. */
+"limited" | 
+/**  Wird nicht versucht (technisch nicht möglich oder wirkungslos). */
+"unsupported";
 
 export type HealthInfo = {
 	app_version: string,
@@ -238,6 +311,30 @@ export type LinkedItem_Serialize = {
 };
 
 export type Locale = "de" | "en";
+
+export type MonitorGeom = MonitorGeom_Serialize | MonitorGeom_Deserialize;
+
+export type MonitorGeom_Deserialize = {
+	id: string,
+	name?: string | null,
+	/**  Gesamte Monitorfläche. */
+	rect: Rect,
+	/**  Nutzbare Fläche ohne Panels/Docks (Fallback: `rect`). */
+	work_area: Rect,
+	scale_factor: number | null,
+	primary: boolean,
+};
+
+export type MonitorGeom_Serialize = {
+	id: string,
+	name: string | null,
+	/**  Gesamte Monitorfläche. */
+	rect: Rect,
+	/**  Nutzbare Fläche ohne Panels/Docks (Fallback: `rect`). */
+	work_area: Rect,
+	scale_factor: number | null,
+	primary: boolean,
+};
 
 export type NoteCreateInput = NoteCreateInput_Serialize | NoteCreateInput_Deserialize;
 
@@ -473,6 +570,16 @@ export type QuickCaptureCommit_Serialize = {
 	target_id: string | null,
 };
 
+/**  Wird an das vorgewärmte Quick-Capture-Fenster gesendet, sobald es eingeblendet wird. */
+export type QuickCaptureOpened = Record<string, never>;
+
+export type Rect = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
 export type RecurrenceDto = RecurrenceDto_Serialize | RecurrenceDto_Deserialize;
 
 export type RecurrenceDto_Deserialize = {
@@ -549,6 +656,12 @@ export type RecurrenceSpec_Serialize = {
 	/**  Tag im Monat (1…31) oder -1 für den letzten Tag (nur `monthly`). */
 	by_monthday: number | null,
 };
+
+export type RegistrationState = "registered" | 
+/**  Registrierung abgelehnt, z. B. weil ein anderes Programm das Kürzel belegt. */
+"failed" | 
+/**  Auf dieser Sitzung nicht möglich (Wayland); Fallback: CLI-Befehl. */
+"unsupported" | "disabled";
 
 export type ReminderDto = ReminderDto_Serialize | ReminderDto_Deserialize;
 
@@ -627,6 +740,8 @@ export type SettingsPatch_Deserialize = {
 	theme?: ThemePreference | null,
 	locale?: Locale | null,
 	week_start?: WeekStart | null,
+	window?: WindowSettings_Deserialize | null,
+	shortcuts?: ShortcutBinding_Deserialize[] | null,
 };
 
 /**  Teil-Update: nur gesetzte Felder werden geschrieben. */
@@ -634,6 +749,67 @@ export type SettingsPatch_Serialize = {
 	theme: ThemePreference | null,
 	locale: Locale | null,
 	week_start: WeekStart | null,
+	window: WindowSettings_Serialize | null,
+	shortcuts: ShortcutBinding_Serialize[] | null,
+};
+
+export type ShortcutAction = 
+/**  Hauptfenster/Sidebar ein- bzw. ausblenden (global). */
+"toggle_window" | 
+/**  Schnelleingabe-Fenster öffnen (global). */
+"quick_capture" | "focus_search" | "focus_capture" | "new_entry" | "goto_today" | "goto_tasks" | "goto_notes";
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding = ShortcutBinding_Serialize | ShortcutBinding_Deserialize;
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding_Deserialize = {
+	action: ShortcutAction,
+	accelerator?: string | null,
+};
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding_Serialize = {
+	action: ShortcutAction,
+	accelerator: string | null,
+};
+
+export type ShortcutIssue = ShortcutIssue_Serialize | ShortcutIssue_Deserialize;
+
+export type ShortcutIssueKind = 
+/**  Nicht lesbar oder unbekannte Taste. */
+"invalid" | 
+/**  Globale/Fenster-Kürzel brauchen Strg, Alt oder Super (oder eine F-Taste). */
+"needs_modifier" | 
+/**  Vom System oder von Standard-Bearbeitung (Kopieren, Rückgängig …) belegt. */
+"reserved" | 
+/**  Gleiche Taste wie eine andere Aktion (`other`). */
+"duplicate";
+
+export type ShortcutIssue_Deserialize = {
+	action: ShortcutAction,
+	kind: ShortcutIssueKind,
+	other?: ShortcutAction | null,
+};
+
+export type ShortcutIssue_Serialize = {
+	action: ShortcutAction,
+	kind: ShortcutIssueKind,
+	other: ShortcutAction | null,
+};
+
+export type ShortcutRegistration = ShortcutRegistration_Serialize | ShortcutRegistration_Deserialize;
+
+export type ShortcutRegistration_Deserialize = {
+	action: ShortcutAction,
+	state: RegistrationState,
+	error?: string | null,
+};
+
+export type ShortcutRegistration_Serialize = {
+	action: ShortcutAction,
+	state: RegistrationState,
+	error: string | null,
 };
 
 export type SubtaskDto = SubtaskDto_Serialize | SubtaskDto_Deserialize;
@@ -836,6 +1012,10 @@ export type ThemePreference = "system" | "light" | "dark";
 
 export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range" | "recurrence";
 
+export type TrayState = "active" | 
+/**  Kein Tray-Host (z. B. GNOME ohne AppIndicator-Erweiterung) oder Erstellung fehlgeschlagen. */
+"unavailable";
+
 export type UndoOutcome = UndoOutcome_Serialize | UndoOutcome_Deserialize;
 
 export type UndoOutcome_Deserialize = {
@@ -925,6 +1105,56 @@ export type UpsertTaskInput_Serialize = {
 };
 
 export type WeekStart = "monday" | "sunday";
+
+export type WindowMode = "normal" | "sidebar";
+
+export type WindowRole = "main" | "quick_capture";
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings = WindowSettings_Serialize | WindowSettings_Deserialize;
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings_Deserialize = {
+	mode?: WindowMode,
+	side?: DockSide,
+	/**  Breite der Sidebar in logischen Pixeln (`280..=440`). */
+	sidebar_width?: number,
+	always_on_top?: boolean,
+	/**  Sidebar beim Verlust des Fokus automatisch ausblenden. */
+	auto_hide?: boolean,
+	/**  Ausgeblendete Sidebar erscheint, wenn der Mauszeiger den Bildschirmrand berührt. */
+	edge_reveal?: boolean,
+	/**  Bevorzugter Monitor (`MonitorInfo::id`); `None` = Monitor, auf dem das Fenster liegt. */
+	monitor?: string | null,
+	/**  Schließen versteckt das Fenster im Tray statt die App zu beenden. */
+	close_to_tray?: boolean,
+};
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings_Serialize = {
+	mode: WindowMode,
+	side: DockSide,
+	/**  Breite der Sidebar in logischen Pixeln (`280..=440`). */
+	sidebar_width: number,
+	always_on_top: boolean,
+	/**  Sidebar beim Verlust des Fokus automatisch ausblenden. */
+	auto_hide: boolean,
+	/**  Ausgeblendete Sidebar erscheint, wenn der Mauszeiger den Bildschirmrand berührt. */
+	edge_reveal: boolean,
+	/**  Bevorzugter Monitor (`MonitorInfo::id`); `None` = Monitor, auf dem das Fenster liegt. */
+	monitor: string | null,
+	/**  Schließen versteckt das Fenster im Tray statt die App zu beenden. */
+	close_to_tray: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

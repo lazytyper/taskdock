@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "quick-capture",
+  "description": "Schnelleingabe-Fenster: nur Eingabe parsen und speichern, Einstellungen lesen, Fenster verbergen/in der Höhe anpassen und auf Backend-Events hören.",
+  "windows": ["quick-capture"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-settings",
+    "allow-parse-quick-input",
+    "allow-submit-quick-input",
+    "allow-list-taxonomy",
+    "allow-hide-quick-capture",
+    "allow-set-quick-capture-height"
+  ]
+}

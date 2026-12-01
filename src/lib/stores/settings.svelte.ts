@@ -1,10 +1,28 @@
-import { commands, type AppSettings, type SettingsPatch_Deserialize as SettingsPatch } from "../bindings";
+import { commands, type AppSettings_Serialize as AppSettings, type SettingsPatch_Deserialize as SettingsPatch } from "../bindings";
 import { i18n } from "../i18n/index.svelte";
 import { call, errorMessage, isTauri } from "../ipc/client";
 import { onDomainChanged } from "../ipc/events";
+import { defaultBindings } from "../keyboard/actions";
 import { applyTheme, resolveTheme, type ResolvedTheme } from "../utils/theme";
 
-const DEFAULTS: AppSettings = { theme: "system", locale: "de", week_start: "monday" };
+export const DEFAULT_WINDOW: AppSettings["window"] = {
+  mode: "normal",
+  side: "right",
+  sidebar_width: 340,
+  always_on_top: false,
+  auto_hide: false,
+  edge_reveal: false,
+  monitor: null,
+  close_to_tray: true,
+};
+
+const DEFAULTS: AppSettings = {
+  theme: "system",
+  locale: "de",
+  week_start: "monday",
+  window: DEFAULT_WINDOW,
+  shortcuts: defaultBindings(),
+};
 
 export class SettingsStore {
   value = $state<AppSettings>({ ...DEFAULTS });

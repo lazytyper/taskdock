@@ -2,6 +2,7 @@
 //! mappen `CoreError` → `IpcError`.
 
 mod capture_cmds;
+mod desktop_cmds;
 mod event_cmds;
 mod note_cmds;
 mod search_cmds;
@@ -12,7 +13,7 @@ mod taxonomy_cmds;
 use tauri_specta::{collect_commands, collect_events, Builder, ErrorHandlingMode};
 
 use crate::error::IpcError;
-use crate::events::DomainChanged;
+use crate::events::{DomainChanged, QuickCaptureOpened};
 
 pub type CmdResult<T> = Result<T, IpcError>;
 
@@ -27,6 +28,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             system_cmds::health,
             system_cmds::get_settings,
             system_cmds::update_settings,
+            desktop_cmds::get_desktop_status,
+            desktop_cmds::list_monitors,
+            desktop_cmds::check_shortcuts,
+            desktop_cmds::toggle_window,
+            desktop_cmds::hide_quick_capture,
+            desktop_cmds::set_quick_capture_height,
+            desktop_cmds::get_autostart,
+            desktop_cmds::set_autostart,
             capture_cmds::parse_quick_input,
             capture_cmds::submit_quick_input,
             capture_cmds::get_task_input_line,
@@ -62,7 +71,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             taxonomy_cmds::upsert_category,
             search_cmds::search_global,
         ])
-        .events(collect_events![DomainChanged])
+        .events(collect_events![DomainChanged, QuickCaptureOpened])
 }
 
 #[cfg(test)]
