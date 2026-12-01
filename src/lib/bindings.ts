@@ -11,8 +11,26 @@ export const commands = {
 	health: (options?: InvokeOptions) => typedError<HealthInfo, IpcError_Serialize>(__TAURI_INVOKE("health", undefined, options)),
 	getSettings: (options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("get_settings", undefined, options)),
 	updateSettings: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("update_settings", { patch }, options)),
-	parseQuickInput: (raw: string, nowIso: string, options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso }, options)),
+	parseQuickInput: (raw: string, nowIso: string, dismissed: DismissedToken[], options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso, dismissed }, options)),
+	submitQuickInput: (commit: QuickCaptureCommit_Deserialize, options?: InvokeOptions) => typedError<CreatedItemRef, IpcError_Serialize>(__TAURI_INVOKE("submit_quick_input", { commit }, options)),
+	getTaskInputLine: (id: string, timezone: string, options?: InvokeOptions) => typedError<string, IpcError_Serialize>(__TAURI_INVOKE("get_task_input_line", { id, timezone }, options)),
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
+	getTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_task", { id }, options)),
+	createTask: (input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_task", { input }, options)),
+	updateTask: (id: string, input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_task", { id, input }, options)),
+	completeTask: (id: string, options?: InvokeOptions) => typedError<CompleteTaskResult_Serialize, IpcError_Serialize>(__TAURI_INVOKE("complete_task", { id }, options)),
+	reopenTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("reopen_task", { id }, options)),
+	archiveTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("archive_task", { id }, options)),
+	deleteTask: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_task", { id }, options)),
+	duplicateTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("duplicate_task", { id }, options)),
+	setTaskPinned: (id: string, pinned: boolean, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_task_pinned", { id, pinned }, options)),
+	reorderTask: (id: string, prevId: string | null, nextId: string | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("reorder_task", { id, prevId, nextId }, options)),
+	addSubtask: (taskId: string, title: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("add_subtask", { taskId, title }, options)),
+	updateSubtask: (subtaskId: string, title: string | null, isDone: boolean | null, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_subtask", { subtaskId, title, isDone }, options)),
+	deleteSubtask: (subtaskId: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("delete_subtask", { subtaskId }, options)),
+	getUndoState: (options?: InvokeOptions) => typedError<UndoState_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_undo_state", undefined, options)),
+	undoLastChange: (options?: InvokeOptions) => typedError<UndoOutcome_Serialize | null, IpcError_Serialize>(__TAURI_INVOKE("undo_last_change", undefined, options)),
+	redoLastChange: (options?: InvokeOptions) => typedError<UndoOutcome_Serialize | null, IpcError_Serialize>(__TAURI_INVOKE("redo_last_change", undefined, options)),
 	listEventsInRange: (rangeStart: string, rangeEnd: string, options?: InvokeOptions) => typedError<EventSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_events_in_range", { rangeStart, rangeEnd }, options)),
 	listNotes: (filter: NoteFilter_Deserialize, options?: InvokeOptions) => typedError<NoteSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_notes", { filter }, options)),
 	getNote: (id: string, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_note", { id }, options)),
@@ -35,6 +53,12 @@ export const events = {
 };
 
 /* Types */
+export type AnchorMode = 
+/**  Nächster Termin ab dem alten Fälligkeitsdatum. */
+"schedule" | 
+/**  Nächster Termin ab dem Erledigungszeitpunkt. */
+"completion";
+
 export type AppSettings = {
 	theme: ThemePreference,
 	locale: Locale,
@@ -60,6 +84,12 @@ export type CategoryInput_Serialize = {
 	color: string | null,
 };
 
+export type CategoryRef = {
+	id: string,
+	name: string,
+	color: string,
+};
+
 export type Category_Deserialize = {
 	id: string,
 	name: string,
@@ -80,6 +110,35 @@ export type Category_Serialize = {
 	is_archived: boolean,
 	/**  Anzahl zugeordneter Aufgaben, Termine und Notizen */
 	usage_count: number,
+};
+
+export type CompleteTaskResult = CompleteTaskResult_Serialize | CompleteTaskResult_Deserialize;
+
+export type CompleteTaskResult_Deserialize = {
+	task: TaskDetail_Deserialize,
+	/**  Neu angelegte Folgeinstanz bei wiederkehrenden Aufgaben. */
+	next_task?: TaskDetail_Deserialize | null,
+};
+
+export type CompleteTaskResult_Serialize = {
+	task: TaskDetail_Serialize,
+	/**  Neu angelegte Folgeinstanz bei wiederkehrenden Aufgaben. */
+	next_task: TaskDetail_Serialize | null,
+};
+
+export type CreatedItemRef = {
+	item_type: ItemType,
+	id: string,
+	title: string,
+};
+
+/**
+ *  Vom Nutzer abgewähltes Chip. Identifiziert über Art und Text (nicht über die
+ *  Position), damit die Abwahl beim Weitertippen stabil bleibt.
+ */
+export type DismissedToken = {
+	kind: TokenKind,
+	text: string,
 };
 
 /**
@@ -356,6 +415,7 @@ export type ParsedCapturePreview_Deserialize = {
 	start_time?: string | null,
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time?: string | null,
+	recurrence?: RecurrenceSpec_Deserialize | null,
 	tokens: ParsedToken[],
 };
 
@@ -374,6 +434,7 @@ export type ParsedCapturePreview_Serialize = {
 	start_time: string | null,
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time: string | null,
+	recurrence: RecurrenceSpec_Serialize | null,
 	tokens: ParsedToken[],
 };
 
@@ -383,6 +444,128 @@ export type ParsedToken = {
 	start: number,
 	end: number,
 	text: string,
+};
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit = QuickCaptureCommit_Serialize | QuickCaptureCommit_Deserialize;
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit_Deserialize = {
+	raw: string,
+	/**  Lokaler Zeitpunkt (RFC 3339 mit Offset), Bezug für „morgen“ & Co. */
+	now_iso: string,
+	/**  IANA-Zeitzone, z. B. `Europe/Berlin`. */
+	timezone: string,
+	dismissed: DismissedToken[],
+	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
+	target_id?: string | null,
+};
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit_Serialize = {
+	raw: string,
+	/**  Lokaler Zeitpunkt (RFC 3339 mit Offset), Bezug für „morgen“ & Co. */
+	now_iso: string,
+	/**  IANA-Zeitzone, z. B. `Europe/Berlin`. */
+	timezone: string,
+	dismissed: DismissedToken[],
+	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
+	target_id: string | null,
+};
+
+export type RecurrenceDto = RecurrenceDto_Serialize | RecurrenceDto_Deserialize;
+
+export type RecurrenceDto_Deserialize = {
+	id: string,
+	spec: RecurrenceSpec_Deserialize,
+	rrule_text: string,
+	anchor_mode: AnchorMode,
+	timezone: string,
+	ends_at?: string | null,
+	max_occurrences?: number | null,
+	occurrence_count: number,
+};
+
+export type RecurrenceDto_Serialize = {
+	id: string,
+	spec: RecurrenceSpec_Serialize,
+	rrule_text: string,
+	anchor_mode: AnchorMode,
+	timezone: string,
+	ends_at: string | null,
+	max_occurrences: number | null,
+	occurrence_count: number,
+};
+
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput = RecurrenceInput_Serialize | RecurrenceInput_Deserialize;
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput_Deserialize = {
+	spec: RecurrenceSpec_Deserialize,
+	anchor_mode: AnchorMode,
+	ends_at?: string | null,
+	max_occurrences?: number | null,
+};
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput_Serialize = {
+	spec: RecurrenceSpec_Serialize,
+	anchor_mode: AnchorMode,
+	ends_at: string | null,
+	max_occurrences: number | null,
+};
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec = RecurrenceSpec_Serialize | RecurrenceSpec_Deserialize;
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec_Deserialize = {
+	frequency: RecurrenceFrequency,
+	interval: number,
+	/**  Wochentage als `MO`…`SU` (nur sinnvoll für `weekly`). */
+	by_weekday: string[],
+	/**  Tag im Monat (1…31) oder -1 für den letzten Tag (nur `monthly`). */
+	by_monthday?: number | null,
+};
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec_Serialize = {
+	frequency: RecurrenceFrequency,
+	interval: number,
+	/**  Wochentage als `MO`…`SU` (nur sinnvoll für `weekly`). */
+	by_weekday: string[],
+	/**  Tag im Monat (1…31) oder -1 für den letzten Tag (nur `monthly`). */
+	by_monthday: number | null,
+};
+
+export type ReminderDto = ReminderDto_Serialize | ReminderDto_Deserialize;
+
+export type ReminderDto_Deserialize = {
+	id: string,
+	trigger_at: string,
+	/**  Negativ = Minuten vor der Fälligkeit (z. B. `-15`); `None` bei festem Zeitpunkt. */
+	offset_minutes?: number | null,
+	status: string,
+};
+
+export type ReminderDto_Serialize = {
+	id: string,
+	trigger_at: string,
+	/**  Negativ = Minuten vor der Fälligkeit (z. B. `-15`); `None` bei festem Zeitpunkt. */
+	offset_minutes: number | null,
+	status: string,
 };
 
 export type SearchFilter = SearchFilter_Serialize | SearchFilter_Deserialize;
@@ -453,6 +636,26 @@ export type SettingsPatch_Serialize = {
 	week_start: WeekStart | null,
 };
 
+export type SubtaskDto = SubtaskDto_Serialize | SubtaskDto_Deserialize;
+
+export type SubtaskDto_Deserialize = {
+	id: string,
+	task_id: string,
+	title: string,
+	is_done: boolean,
+	sort_order: number | null,
+	completed_at?: string | null,
+};
+
+export type SubtaskDto_Serialize = {
+	id: string,
+	task_id: string,
+	title: string,
+	is_done: boolean,
+	sort_order: number | null,
+	completed_at: string | null,
+};
+
 export type Tag = Tag_Serialize | Tag_Deserialize;
 
 export type TagRef = TagRef_Serialize | TagRef_Deserialize;
@@ -483,6 +686,54 @@ export type Tag_Serialize = {
 	usage_count: number,
 };
 
+export type TaskDetail = TaskDetail_Serialize | TaskDetail_Deserialize;
+
+export type TaskDetail_Deserialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	status: TaskStatus,
+	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
+	priority: number,
+	category?: CategoryRef | null,
+	scheduled_date?: string | null,
+	due_at?: string | null,
+	due_is_all_day: boolean,
+	estimated_minutes?: number | null,
+	pinned: boolean,
+	sort_order: number | null,
+	completed_at?: string | null,
+	created_at: string,
+	updated_at: string,
+	tags: TagRef_Deserialize[],
+	subtasks: SubtaskDto_Deserialize[],
+	reminders: ReminderDto_Deserialize[],
+	recurrence?: RecurrenceDto_Deserialize | null,
+};
+
+export type TaskDetail_Serialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	status: TaskStatus,
+	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
+	priority: number,
+	category: CategoryRef | null,
+	scheduled_date: string | null,
+	due_at: string | null,
+	due_is_all_day: boolean,
+	estimated_minutes: number | null,
+	pinned: boolean,
+	sort_order: number | null,
+	completed_at: string | null,
+	created_at: string,
+	updated_at: string,
+	tags: TagRef_Serialize[],
+	subtasks: SubtaskDto_Serialize[],
+	reminders: ReminderDto_Serialize[],
+	recurrence: RecurrenceDto_Serialize | null,
+};
+
 export type TaskFilter = TaskFilter_Serialize | TaskFilter_Deserialize;
 
 export type TaskFilter_Deserialize = {
@@ -491,6 +742,10 @@ export type TaskFilter_Deserialize = {
 	scheduled_until?: string | null,
 	due_before?: string | null,
 	limit?: number | null,
+	sort?: TaskSort | null,
+	category_id?: string | null,
+	/**  Tag-Name (ohne `#`, Groß-/Kleinschreibung egal). */
+	tag?: string | null,
 };
 
 export type TaskFilter_Serialize = {
@@ -499,6 +754,10 @@ export type TaskFilter_Serialize = {
 	scheduled_until: string | null,
 	due_before: string | null,
 	limit: number | null,
+	sort: TaskSort | null,
+	category_id: string | null,
+	/**  Tag-Name (ohne `#`, Groß-/Kleinschreibung egal). */
+	tag: string | null,
 };
 
 export type TaskScope = 
@@ -506,6 +765,12 @@ export type TaskScope =
 "open" | 
 /**  `done` und `canceled` */
 "closed" | "all";
+
+export type TaskSort = 
+/**  Angeheftet, Priorität, Fälligkeit, manuelle Reihenfolge. */
+"smart" | 
+/**  Angeheftet, dann ausschließlich die per Drag-and-drop gesetzte Reihenfolge. */
+"manual";
 
 export type TaskStatus = "open" | "in_progress" | "done" | "canceled";
 
@@ -518,11 +783,15 @@ export type TaskSummary_Deserialize = {
 	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
 	priority: number,
 	category_id?: string | null,
+	category?: CategoryRef | null,
+	tags: TagRef_Deserialize[],
 	scheduled_date?: string | null,
 	due_at?: string | null,
 	due_is_all_day: boolean,
 	pinned: boolean,
+	sort_order: number | null,
 	is_recurring: boolean,
+	has_description: boolean,
 	subtasks_done: number,
 	subtasks_total: number,
 	completed_at?: string | null,
@@ -536,11 +805,15 @@ export type TaskSummary_Serialize = {
 	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
 	priority: number,
 	category_id: string | null,
+	category: CategoryRef | null,
+	tags: TagRef_Serialize[],
 	scheduled_date: string | null,
 	due_at: string | null,
 	due_is_all_day: boolean,
 	pinned: boolean,
+	sort_order: number | null,
 	is_recurring: boolean,
+	has_description: boolean,
 	subtasks_done: number,
 	subtasks_total: number,
 	completed_at: string | null,
@@ -561,7 +834,95 @@ export type TaxonomyBundle_Serialize = {
 
 export type ThemePreference = "system" | "light" | "dark";
 
-export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range";
+export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range" | "recurrence";
+
+export type UndoOutcome = UndoOutcome_Serialize | UndoOutcome_Deserialize;
+
+export type UndoOutcome_Deserialize = {
+	label: string,
+	task_ids: string[],
+	state: UndoState_Deserialize,
+};
+
+export type UndoOutcome_Serialize = {
+	label: string,
+	task_ids: string[],
+	state: UndoState_Serialize,
+};
+
+export type UndoState = UndoState_Serialize | UndoState_Deserialize;
+
+export type UndoState_Deserialize = {
+	can_undo: boolean,
+	can_redo: boolean,
+	undo_label?: string | null,
+	redo_label?: string | null,
+};
+
+export type UndoState_Serialize = {
+	can_undo: boolean,
+	can_redo: boolean,
+	undo_label: string | null,
+	redo_label: string | null,
+};
+
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput = UpsertTaskInput_Serialize | UpsertTaskInput_Deserialize;
+
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput_Deserialize = {
+	title: string,
+	description_md?: string | null,
+	/**  0…3 */
+	priority?: number | null,
+	/**  Kategorie über Name (wird bei Bedarf angelegt). */
+	category_name?: string | null,
+	/**  Tag-Namen (werden bei Bedarf angelegt). */
+	tags: string[],
+	/**  Geplanter lokaler Kalendertag `YYYY-MM-DD`. */
+	scheduled_date?: string | null,
+	/**  Lokale Uhrzeit `HH:MM` der Fälligkeit; erfordert `scheduled_date`. */
+	due_time?: string | null,
+	estimated_minutes?: number | null,
+	pinned: boolean,
+	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	reminder_offsets: number[],
+	recurrence?: RecurrenceInput_Deserialize | null,
+	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
+	timezone?: string | null,
+};
+
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput_Serialize = {
+	title: string,
+	description_md: string | null,
+	/**  0…3 */
+	priority: number | null,
+	/**  Kategorie über Name (wird bei Bedarf angelegt). */
+	category_name: string | null,
+	/**  Tag-Namen (werden bei Bedarf angelegt). */
+	tags: string[],
+	/**  Geplanter lokaler Kalendertag `YYYY-MM-DD`. */
+	scheduled_date: string | null,
+	/**  Lokale Uhrzeit `HH:MM` der Fälligkeit; erfordert `scheduled_date`. */
+	due_time: string | null,
+	estimated_minutes: number | null,
+	pinned: boolean,
+	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	reminder_offsets: number[],
+	recurrence: RecurrenceInput_Serialize | null,
+	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
+	timezone: string | null,
+};
 
 export type WeekStart = "monday" | "sunday";
 

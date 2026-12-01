@@ -1,20 +1,24 @@
 //! Lokaler, deterministischer Quick-Capture-Parser (Deutsch/Englisch).
 //!
-//! Ausbaustufe 1 erkennt: Modus-Präfix, geschützte Bereiche in Anführungszeichen,
-//! `#tags`, `@kategorie`, Priorität, `~erinnerung`, absolute und einfache relative
-//! Daten, Uhrzeiten und Zeitspannen. Wochentage, `in N Tagen` und Wiederholungen
-//! folgen in einer späteren Ausbaustufe.
+//! Erkennt Modus-Präfix (`Aufgabe:`, `Termin:`, `Notiz:` …), geschützte Bereiche in
+//! Anführungszeichen, `#tags`, `@kategorie`, Priorität, `~erinnerung`, absolute und
+//! relative Daten (`morgen`, `Freitag`, `in 30 Minuten`, `in 2 Tagen`), Uhrzeiten,
+//! Zeitspannen und Wiederholungen (`jeden Montag`, `täglich`). Jeder erkannte Span
+//! wird mit UTF-16-Offsets für Chips/Highlighting zurückgegeben und lässt sich über
+//! `DismissedToken` abwählen.
 
 mod datetime_de_en;
+mod recurrence_parse;
 
 use std::sync::LazyLock;
 
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::core::models::ItemType;
+use crate::core::task_recurrence::{self, RecurrenceSpec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -27,6 +31,7 @@ pub enum TokenKind {
     Date,
     Time,
     TimeRange,
+    Recurrence,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -35,6 +40,14 @@ pub struct ParsedToken {
     /// Start/Ende als UTF-16-Offsets (passend zu JavaScript-String-Indizes).
     pub start: u32,
     pub end: u32,
+    pub text: String,
+}
+
+/// Vom Nutzer abgewähltes Chip. Identifiziert über Art und Text (nicht über die
+/// Position), damit die Abwahl beim Weitertippen stabil bleibt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct DismissedToken {
+    pub kind: TokenKind,
     pub text: String,
 }
 
@@ -54,6 +67,7 @@ pub struct ParsedCapturePreview {
     pub start_time: Option<String>,
     /// `HH:MM`, nur bei Zeitspannen
     pub end_time: Option<String>,
+    pub recurrence: Option<RecurrenceSpec>,
     pub tokens: Vec<ParsedToken>,
 }
 
@@ -65,8 +79,36 @@ enum Value {
     Priority(u8),
     Reminder(u32),
     Date(NaiveDate),
+    /// Wochentagsangabe; ohne „nächsten“ gilt heute, rutscht aber eine Woche weiter,
+    /// wenn die genannte Uhrzeit heute bereits vorbei ist.
+    WeekdayDate {
+        date: NaiveDate,
+        roll_if_past: bool,
+    },
+    /// Datum und Uhrzeit zugleich (`in 30 Minuten`).
+    Instant(NaiveDateTime),
     Time(NaiveTime),
     Range(NaiveTime, NaiveTime),
+    Recurrence(RecurrenceSpec),
+}
+
+const SLOT_DATE: u8 = 1;
+const SLOT_TIME: u8 = 2;
+const SLOT_RECURRENCE: u8 = 4;
+const SLOT_PRIORITY: u8 = 8;
+const SLOT_REMINDER: u8 = 16;
+
+/// Jeder Slot darf nur einmal belegt werden; Tags und Kategorien sind mehrfach erlaubt.
+fn slots(value: &Value) -> u8 {
+    match value {
+        Value::Date(_) | Value::WeekdayDate { .. } => SLOT_DATE,
+        Value::Instant(_) => SLOT_DATE | SLOT_TIME,
+        Value::Time(_) | Value::Range(..) => SLOT_TIME,
+        Value::Recurrence(_) => SLOT_RECURRENCE,
+        Value::Priority(_) => SLOT_PRIORITY,
+        Value::Reminder(_) => SLOT_REMINDER,
+        Value::Mode(_) | Value::Tag(_) | Value::Category(_) => 0,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -77,7 +119,7 @@ struct Span {
     value: Value,
 }
 
-type Converter = fn(&Captures<'_>, NaiveDate) -> Option<Value>;
+type Converter = fn(&Captures<'_>, NaiveDateTime) -> Option<Value>;
 
 struct Extractor {
     kind: TokenKind,
@@ -85,7 +127,6 @@ struct Extractor {
     convert: Converter,
     /// Im Notiz-Modus werden nur Tags und Kategorien extrahiert.
     in_note_mode: bool,
-    single: bool,
 }
 
 macro_rules! re {
@@ -97,7 +138,7 @@ macro_rules! re {
 
 re!(
     MODE_PREFIX,
-    r"(?i)^\s*(t|todo|e|termin|cal|n|notiz|note):\s*"
+    r"(?i)^\s*(t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note):\s*"
 );
 re!(QUOTED, r#""[^"]*"|„[^“”]*[“”]"#);
 re!(
@@ -118,8 +159,36 @@ re!(
 );
 re!(HOUR_TIME, r"(?i)(?:^|\s)((?:um\s+)?([0-9]{1,2})\s*uhr)");
 re!(
+    REC_EVERY_WEEKDAY,
+    r"(?i)(?:^|\s)((?:jeden|jede|jedes|every)\s+(?:(?P<nth>[0-9]{1,2})\.?(?:st|nd|rd|th)?\s+)?(?P<day>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+);
+re!(
+    REC_EVERY_N,
+    r"(?i)(?:^|\s)((?:alle|every)\s+(?P<n>[0-9]{1,3})\s+(?P<unit>tagen|tage|wochen|monaten|monate|jahren|jahre|days|weeks|months|years))"
+);
+re!(
+    REC_KEYWORD,
+    r"(?i)(?:^|\s)((?P<word>täglich|daily|werktags|weekdays|wöchentlich|weekly|monatlich|monthly|jährlich|yearly|annually|jeden\s+werktag|every\s+weekday|jeden\s+tag|every\s+day|jede\s+woche|every\s+week|jeden\s+monat|every\s+month|jedes\s+jahr|every\s+year)(?:\s+am\s+(?P<md>[0-9]{1,2})\.)?)"
+);
+re!(
+    REL_OFFSET,
+    r"(?i)(?:^|\s)(in\s+(?P<n>[0-9]{1,3}|einer|einem|eine|ein|an|one)\s*(?P<unit>minuten|minutes|minute|min|stunden|stunde|std|hours|hour|tagen|tage|tag|wochen|woche|weeks|week|monaten|monat|months|month|days|day|h|d)\b)"
+);
+re!(
+    NEXT_WEEK,
+    r"(?i)(?:^|\s)((?:nächste|nächster|nächsten|kommende|kommenden|next)\s+(?:woche|week))"
+);
+re!(
+    WEEKDAY_NAMED,
+    r"(?i)(?:^|\s)((?:(?P<mod>am|nächsten|nächste|nächster|diesen|kommenden|next|this|on)\s+)?(?P<day>montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+);
+re!(
+    WEEKDAY_ABBR,
+    r"(?i)(?:^|\s)((?P<mod>nächsten|nächste|nächster|diesen|kommenden|next|this)\s+(?P<day>mon|tue|wed|thu|fri|sat|sun|mo|di|mi|do|fr|sa|so)(?:\.|\b))"
+);
+re!(
     REL_DATE,
-    r"(?i)(?:^|\s)(übermorgen|heute|today|morgen|tomorrow)"
+    r"(?i)(?:^|\s)(übermorgen|day\s+after\s+tomorrow|heute|today|morgen|tomorrow)"
 );
 re!(TAG, r"(?:^|\s)(#([\p{L}\p{N}_-]+))");
 re!(CATEGORY, r"(?:^|\s)(@([\p{L}\p{N}_-]+))");
@@ -132,27 +201,34 @@ re!(REMINDER, r"(?i)(?:^|\s)(~([0-9]{1,4})\s*(min|m|std|h|d))");
 /// Reihenfolge = Priorität: früher erkannte Spans blockieren überlappende spätere.
 #[rustfmt::skip]
 static EXTRACTORS: &[Extractor] = &[
-    Extractor { kind: TokenKind::Date, regex: &ISO_DATE, convert: datetime_de_en::iso_date, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Date, regex: &DMY_DATE, convert: datetime_de_en::dmy_date, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::TimeRange, regex: &TIME_RANGE, convert: datetime_de_en::time_range, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Time, regex: &CLOCK_TIME, convert: datetime_de_en::clock_time, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Time, regex: &HOUR_TIME, convert: datetime_de_en::hour_time, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Date, regex: &REL_DATE, convert: datetime_de_en::relative_date, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Tag, regex: &TAG, convert: tag, in_note_mode: true, single: false },
-    Extractor { kind: TokenKind::Category, regex: &CATEGORY, convert: category, in_note_mode: true, single: false },
-    Extractor { kind: TokenKind::Priority, regex: &PRIORITY, convert: priority, in_note_mode: false, single: true },
-    Extractor { kind: TokenKind::Reminder, regex: &REMINDER, convert: reminder, in_note_mode: false, single: true },
+    Extractor { kind: TokenKind::Date, regex: &ISO_DATE, convert: datetime_de_en::iso_date, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &DMY_DATE, convert: datetime_de_en::dmy_date, in_note_mode: false },
+    Extractor { kind: TokenKind::TimeRange, regex: &TIME_RANGE, convert: datetime_de_en::time_range, in_note_mode: false },
+    Extractor { kind: TokenKind::Time, regex: &CLOCK_TIME, convert: datetime_de_en::clock_time, in_note_mode: false },
+    Extractor { kind: TokenKind::Time, regex: &HOUR_TIME, convert: datetime_de_en::hour_time, in_note_mode: false },
+    Extractor { kind: TokenKind::Recurrence, regex: &REC_EVERY_WEEKDAY, convert: recurrence_parse::every_weekday, in_note_mode: false },
+    Extractor { kind: TokenKind::Recurrence, regex: &REC_EVERY_N, convert: recurrence_parse::every_n_units, in_note_mode: false },
+    Extractor { kind: TokenKind::Recurrence, regex: &REC_KEYWORD, convert: recurrence_parse::keyword, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &REL_OFFSET, convert: datetime_de_en::relative_offset, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &NEXT_WEEK, convert: datetime_de_en::next_week, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &WEEKDAY_NAMED, convert: datetime_de_en::weekday_date, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &WEEKDAY_ABBR, convert: datetime_de_en::weekday_date, in_note_mode: false },
+    Extractor { kind: TokenKind::Date, regex: &REL_DATE, convert: datetime_de_en::relative_date, in_note_mode: false },
+    Extractor { kind: TokenKind::Tag, regex: &TAG, convert: tag, in_note_mode: true },
+    Extractor { kind: TokenKind::Category, regex: &CATEGORY, convert: category, in_note_mode: true },
+    Extractor { kind: TokenKind::Priority, regex: &PRIORITY, convert: priority, in_note_mode: false },
+    Extractor { kind: TokenKind::Reminder, regex: &REMINDER, convert: reminder, in_note_mode: false },
 ];
 
-fn tag(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
+fn tag(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
     Some(Value::Tag(c[2].to_lowercase()))
 }
 
-fn category(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
+fn category(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
     Some(Value::Category(c[2].to_lowercase()))
 }
 
-fn priority(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
+fn priority(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
     let p = match c[1].to_lowercase().as_str() {
         "!1" | "!niedrig" | "!low" => 1,
         "!2" | "!mittel" | "!medium" | "!!" => 2,
@@ -162,7 +238,7 @@ fn priority(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
     Some(Value::Priority(p))
 }
 
-fn reminder(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
+fn reminder(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
     let amount: u32 = c[2].parse().ok()?;
     let factor = match c[3].to_lowercase().as_str() {
         "m" | "min" => 1,
@@ -171,15 +247,6 @@ fn reminder(c: &Captures<'_>, _: NaiveDate) -> Option<Value> {
         _ => return None,
     };
     (amount > 0).then(|| Value::Reminder(amount * factor))
-}
-
-/// Uhrzeit und Zeitspanne belegen denselben Slot (`start_time`).
-fn same_slot(a: TokenKind, b: TokenKind) -> bool {
-    let slot = |k| match k {
-        TokenKind::TimeRange => TokenKind::Time,
-        other => other,
-    };
-    slot(a) == slot(b)
 }
 
 fn overlaps(a: (usize, usize), b: (usize, usize)) -> bool {
@@ -213,25 +280,43 @@ fn build_title(raw: &str, spans: &[Span], quotes: &[(usize, usize)]) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Parst die Rohzeile relativ zum lokalen Kalendertag `today`.
-pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
+fn is_dismissed(dismissed: &[DismissedToken], kind: TokenKind, text: &str) -> bool {
+    let text = text.trim().to_lowercase();
+    dismissed
+        .iter()
+        .any(|d| d.kind == kind && d.text.trim().to_lowercase() == text)
+}
+
+/// Parst die Rohzeile relativ zum lokalen Zeitpunkt `now`.
+pub fn parse(raw: &str, now: NaiveDateTime) -> ParsedCapturePreview {
+    parse_with(raw, now, &[])
+}
+
+/// Wie [`parse`], ignoriert aber die in `dismissed` abgewählten Chips.
+pub fn parse_with(
+    raw: &str,
+    now: NaiveDateTime,
+    dismissed: &[DismissedToken],
+) -> ParsedCapturePreview {
     let mut spans: Vec<Span> = Vec::new();
 
     let mut mode: Option<ItemType> = None;
     if let Some(c) = MODE_PREFIX.captures(raw) {
         let whole = c.get(0).expect("Gesamtmatch");
-        let item_type = match c[1].to_lowercase().as_str() {
-            "t" | "todo" => ItemType::Task,
-            "e" | "termin" | "cal" => ItemType::Event,
-            _ => ItemType::Note,
-        };
-        mode = Some(item_type);
-        spans.push(Span {
-            start: whole.start(),
-            end: whole.end(),
-            kind: TokenKind::ModePrefix,
-            value: Value::Mode(item_type),
-        });
+        if !is_dismissed(dismissed, TokenKind::ModePrefix, whole.as_str()) {
+            let item_type = match c[1].to_lowercase().as_str() {
+                "t" | "todo" | "task" | "aufgabe" => ItemType::Task,
+                "e" | "termin" | "event" | "cal" => ItemType::Event,
+                _ => ItemType::Note,
+            };
+            mode = Some(item_type);
+            spans.push(Span {
+                start: whole.start(),
+                end: whole.end(),
+                kind: TokenKind::ModePrefix,
+                value: Value::Mode(item_type),
+            });
+        }
     }
 
     let quotes: Vec<(usize, usize)> = QUOTED
@@ -247,23 +332,26 @@ pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
         for c in ex.regex.captures_iter(raw) {
             let token = c.get(1).expect("Gruppe 1 ist das Token");
             let range = (token.start(), token.end());
-            if ex.single && spans.iter().any(|s| same_slot(s.kind, ex.kind)) {
-                break;
-            }
             if quotes.iter().any(|&q| overlaps(q, range))
                 || spans.iter().any(|s| overlaps((s.start, s.end), range))
                 || !ends_at_boundary(raw, range.1)
+                || is_dismissed(dismissed, ex.kind, token.as_str())
             {
                 continue;
             }
-            if let Some(value) = (ex.convert)(&c, today) {
-                spans.push(Span {
-                    start: range.0,
-                    end: range.1,
-                    kind: ex.kind,
-                    value,
-                });
+            let Some(value) = (ex.convert)(&c, now) else {
+                continue;
+            };
+            let wanted = slots(&value);
+            if wanted != 0 && spans.iter().any(|s| slots(&s.value) & wanted != 0) {
+                continue;
             }
+            spans.push(Span {
+                start: range.0,
+                end: range.1,
+                kind: ex.kind,
+                value,
+            });
         }
     }
     spans.sort_by_key(|s| s.start);
@@ -289,8 +377,13 @@ pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
         date: None,
         start_time: None,
         end_time: None,
+        recurrence: None,
         tokens: Vec::with_capacity(spans.len()),
     };
+
+    let mut date: Option<NaiveDate> = None;
+    let mut roll_weekday = false;
+    let mut start: Option<NaiveTime> = None;
     for span in &spans {
         match &span.value {
             Value::Mode(_) => {}
@@ -302,15 +395,27 @@ pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
             Value::Category(c) => preview.category = Some(c.clone()),
             Value::Priority(p) => preview.priority = Some(*p),
             Value::Reminder(m) => preview.reminder_minutes_before = Some(*m),
-            Value::Date(d) => preview.date = Some(d.format("%Y-%m-%d").to_string()),
-            Value::Time(t) => preview.start_time = Some(t.format("%H:%M").to_string()),
+            Value::Date(d) => date = Some(*d),
+            Value::WeekdayDate {
+                date: d,
+                roll_if_past,
+            } => {
+                date = Some(*d);
+                roll_weekday = *roll_if_past;
+            }
+            Value::Instant(at) => {
+                date = Some(at.date());
+                start = Some(at.time());
+            }
+            Value::Time(t) => start = Some(*t),
             Value::Range(a, b) => {
-                preview.start_time = Some(a.format("%H:%M").to_string());
+                start = Some(*a);
                 preview.end_time = Some(b.format("%H:%M").to_string());
                 if mode.is_none() {
                     preview.item_type = ItemType::Event;
                 }
             }
+            Value::Recurrence(r) => preview.recurrence = Some(r.clone()),
         }
         preview.tokens.push(ParsedToken {
             kind: span.kind,
@@ -319,6 +424,30 @@ pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
             text: raw[span.start..span.end].trim().to_string(),
         });
     }
+
+    let today = now.date();
+    let time_passed = start.is_some_and(|t| t <= now.time());
+    if let (Some(d), true) = (date, roll_weekday && time_passed) {
+        date = d.checked_add_days(Days::new(7));
+    }
+    if date.is_none() {
+        if let Some(rule) = &preview.recurrence {
+            let first = task_recurrence::first_on_or_after(rule, today);
+            date = Some(if first == today && time_passed {
+                task_recurrence::next_after(rule, today).unwrap_or(first)
+            } else {
+                first
+            });
+        } else if start.is_some() && !note_mode {
+            date = Some(if time_passed {
+                today.checked_add_days(Days::new(1)).unwrap_or(today)
+            } else {
+                today
+            });
+        }
+    }
+    preview.date = date.map(|d| d.format("%Y-%m-%d").to_string());
+    preview.start_time = start.map(|t| t.format("%H:%M").to_string());
     preview
 }
 
@@ -326,19 +455,97 @@ pub fn parse(raw: &str, today: NaiveDate) -> ParsedCapturePreview {
 mod tests {
     use super::*;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()
+    /// Dienstag, 1. Dezember 2026, 10:00 Uhr.
+    fn now() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 12, 1)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap()
     }
 
     fn p(raw: &str) -> ParsedCapturePreview {
-        parse(raw, today())
+        parse(raw, now())
     }
 
     #[test]
-    fn full_task_example_from_spec() {
-        let r = p("Steuerunterlagen sortieren morgen 17:00 !hoch @finanzen #steuer ~30m");
+    fn spec_plain_task() {
+        let r = p("Internetrechnung bezahlen");
         assert_eq!(r.item_type, ItemType::Task);
         assert!(!r.explicit_type);
+        assert_eq!(r.title, "Internetrechnung bezahlen");
+        assert_eq!(r.date, None);
+        assert_eq!(r.start_time, None);
+        assert!(r.tokens.is_empty());
+    }
+
+    #[test]
+    fn spec_tomorrow_with_time() {
+        let r = p("Morgen 14:30 Arzttermin");
+        assert_eq!(r.item_type, ItemType::Task);
+        assert_eq!(r.title, "Arzttermin");
+        assert_eq!(r.date.as_deref(), Some("2026-12-02"));
+        assert_eq!(r.start_time.as_deref(), Some("14:30"));
+    }
+
+    #[test]
+    fn spec_weekday_with_hour() {
+        let r = p("Freitag 10 Uhr Telefonat");
+        assert_eq!(r.title, "Telefonat");
+        assert_eq!(r.date.as_deref(), Some("2026-12-04"));
+        assert_eq!(r.start_time.as_deref(), Some("10:00"));
+    }
+
+    #[test]
+    fn spec_every_monday() {
+        let r = p("Jeden Montag 8 Uhr Wochenplanung");
+        assert_eq!(r.title, "Wochenplanung");
+        assert_eq!(r.date.as_deref(), Some("2026-12-07"));
+        assert_eq!(r.start_time.as_deref(), Some("08:00"));
+        let rule = r.recurrence.expect("Wiederholung");
+        assert_eq!(rule.frequency, task_recurrence::RecurrenceFrequency::Weekly);
+        assert_eq!(rule.interval, 1);
+        assert_eq!(rule.by_weekday, vec!["MO"]);
+        assert!(r.tokens.iter().any(|t| t.kind == TokenKind::Recurrence));
+    }
+
+    #[test]
+    fn spec_in_thirty_minutes() {
+        let r = p("In 30 Minuten E-Mails überprüfen");
+        assert_eq!(r.title, "E-Mails überprüfen");
+        assert_eq!(r.date.as_deref(), Some("2026-12-01"));
+        assert_eq!(r.start_time.as_deref(), Some("10:30"));
+    }
+
+    #[test]
+    fn spec_note_prefix() {
+        let r = p("Notiz: Idee für ein neues Musikvideo");
+        assert_eq!(r.item_type, ItemType::Note);
+        assert!(r.explicit_type);
+        assert_eq!(r.title, "Idee für ein neues Musikvideo");
+        assert_eq!(r.date, None);
+    }
+
+    #[test]
+    fn spec_task_prefix_with_tag_and_priority() {
+        let r = p("Aufgabe: Softwareprojekt weiterentwickeln #Projekt !hoch");
+        assert_eq!(r.item_type, ItemType::Task);
+        assert!(r.explicit_type);
+        assert_eq!(r.title, "Softwareprojekt weiterentwickeln");
+        assert_eq!(r.tags, vec!["projekt"]);
+        assert_eq!(r.priority, Some(3));
+    }
+
+    #[test]
+    fn event_prefix_german_word() {
+        let r = p("Termin: Zahnarzt 09:30-10:15");
+        assert_eq!(r.item_type, ItemType::Event);
+        assert_eq!(r.end_time.as_deref(), Some("10:15"));
+    }
+
+    #[test]
+    fn full_task_example_from_architecture() {
+        let r = p("Steuerunterlagen sortieren morgen 17:00 !hoch @finanzen #steuer ~30m");
+        assert_eq!(r.item_type, ItemType::Task);
         assert_eq!(r.title, "Steuerunterlagen sortieren");
         assert_eq!(r.date.as_deref(), Some("2026-12-02"));
         assert_eq!(r.start_time.as_deref(), Some("17:00"));
@@ -370,6 +577,7 @@ mod tests {
         assert_eq!(r.item_type, ItemType::Event);
         assert_eq!(r.title, "Teammeeting");
         assert_eq!(r.end_time.as_deref(), Some("15:30"));
+        assert_eq!(r.date.as_deref(), Some("2026-12-01"));
     }
 
     #[test]
@@ -449,5 +657,164 @@ mod tests {
         assert_eq!(r.category.as_deref(), Some("privat"));
         assert_eq!(r.tags, vec!["a", "b"]);
         assert_eq!(r.title, "Plan");
+    }
+
+    #[test]
+    fn weekdays_and_modifiers() {
+        // Heute ist Dienstag.
+        assert_eq!(p("Sport Donnerstag").date.as_deref(), Some("2026-12-03"));
+        assert_eq!(p("Sport am Montag").date.as_deref(), Some("2026-12-07"));
+        assert_eq!(
+            p("Sport nächsten Dienstag").date.as_deref(),
+            Some("2026-12-08")
+        );
+        assert_eq!(p("Sport next fri").date.as_deref(), Some("2026-12-04"));
+        assert_eq!(p("Sport on Sunday").date.as_deref(), Some("2026-12-06"));
+        assert_eq!(p("Sport Dienstag").date.as_deref(), Some("2026-12-01"));
+        assert_eq!(
+            p("Sport Dienstag 9 Uhr").date.as_deref(),
+            Some("2026-12-08"),
+            "Uhrzeit heute schon vorbei → nächste Woche"
+        );
+        assert_eq!(
+            p("Sport Dienstag 18 Uhr").date.as_deref(),
+            Some("2026-12-01")
+        );
+        assert_eq!(
+            p("Planung nächste Woche").date.as_deref(),
+            Some("2026-12-07")
+        );
+        assert_eq!(p("Planung übermorgen").date.as_deref(), Some("2026-12-03"));
+    }
+
+    #[test]
+    fn short_weekday_names_need_a_modifier() {
+        let r = p("Wir sind so müde");
+        assert_eq!(r.date, None);
+        assert_eq!(r.title, "Wir sind so müde");
+        assert_eq!(p("Termin next sa").date.as_deref(), Some("2026-12-05"));
+    }
+
+    #[test]
+    fn relative_offsets() {
+        let r = p("Wäsche in 2 Stunden");
+        assert_eq!(r.start_time.as_deref(), Some("12:00"));
+        assert_eq!(r.title, "Wäsche");
+        let r = p("Report in 3 Tagen");
+        assert_eq!(r.date.as_deref(), Some("2026-12-04"));
+        assert_eq!(r.start_time, None);
+        let r = p("Check in einer Woche");
+        assert_eq!(r.date.as_deref(), Some("2026-12-08"));
+        let r = p("Ping in 15 minutes");
+        assert_eq!(r.start_time.as_deref(), Some("10:15"));
+        let r = p("Verlängern in 1 Monat");
+        assert_eq!(r.date.as_deref(), Some("2027-01-01"));
+        let r = p("Mittagessen in Berlin");
+        assert_eq!(r.date, None, "„in“ ohne Zahl ist keine Zeitangabe");
+    }
+
+    #[test]
+    fn time_without_date_picks_today_or_tomorrow() {
+        assert_eq!(p("Anruf 14:30").date.as_deref(), Some("2026-12-01"));
+        assert_eq!(p("Anruf 9:00").date.as_deref(), Some("2026-12-02"));
+    }
+
+    #[test]
+    fn recurrence_variants() {
+        use crate::core::task_recurrence::RecurrenceFrequency as F;
+        let rule = |raw: &str| p(raw).recurrence.expect(raw);
+        assert_eq!(rule("Vitamine täglich").frequency, F::Daily);
+        assert_eq!(rule("Backup weekly").frequency, F::Weekly);
+        assert_eq!(rule("Miete monatlich am 3.").by_monthday, Some(3));
+        assert_eq!(rule("Versicherung jährlich").frequency, F::Yearly);
+        assert_eq!(
+            rule("Standup werktags 9:30").by_weekday,
+            vec!["MO", "TU", "WE", "TH", "FR"]
+        );
+        let biweekly = rule("Müll jeden 2. Mittwoch");
+        assert_eq!(
+            (biweekly.interval, biweekly.by_weekday),
+            (2, vec!["WE".to_string()])
+        );
+        let every_n = rule("Gießen alle 3 Tage");
+        assert_eq!((every_n.frequency, every_n.interval), (F::Daily, 3));
+        assert_eq!(rule("Team sync every friday").by_weekday, vec!["FR"]);
+
+        let r = p("Wochenrückblick schreiben jeden Freitag um 16 Uhr @arbeit");
+        assert_eq!(r.title, "Wochenrückblick schreiben");
+        assert_eq!(r.date.as_deref(), Some("2026-12-04"));
+        assert_eq!(r.start_time.as_deref(), Some("16:00"));
+        assert_eq!(r.category.as_deref(), Some("arbeit"));
+
+        let r = p("Vitamine täglich 9 Uhr");
+        assert_eq!(
+            r.date.as_deref(),
+            Some("2026-12-02"),
+            "9 Uhr ist heute vorbei"
+        );
+        let r = p("Miete monatlich am 3.");
+        assert_eq!(r.date.as_deref(), Some("2026-12-03"));
+    }
+
+    #[test]
+    fn dismissed_tokens_stay_in_title() {
+        let dismissed = [DismissedToken {
+            kind: TokenKind::Date,
+            text: "Morgen".into(),
+        }];
+        let r = parse_with("Morgen 14:30 Arzttermin", now(), &dismissed);
+        assert_eq!(r.title, "Morgen Arzttermin");
+        assert_eq!(r.start_time.as_deref(), Some("14:30"));
+        assert_eq!(r.date.as_deref(), Some("2026-12-01"));
+
+        let prefix = [DismissedToken {
+            kind: TokenKind::ModePrefix,
+            text: "Notiz:".into(),
+        }];
+        let r = parse_with("Notiz: Idee", now(), &prefix);
+        assert_eq!(r.item_type, ItemType::Task);
+        assert_eq!(r.title, "Notiz: Idee");
+    }
+
+    #[test]
+    fn parser_corpus_is_stable() {
+        let cases: &[(&str, &str, Option<&str>, Option<&str>)] = &[
+            (
+                "Zahnarzt heute 15:00",
+                "Zahnarzt",
+                Some("2026-12-01"),
+                Some("15:00"),
+            ),
+            ("Today 17:30 gym", "gym", Some("2026-12-01"), Some("17:30")),
+            ("Tomorrow call mom", "call mom", Some("2026-12-02"), None),
+            ("Geburtstag 24.12.", "Geburtstag", Some("2026-12-24"), None),
+            (
+                "Silvester 31.12.2026 20 Uhr",
+                "Silvester",
+                Some("2026-12-31"),
+                Some("20:00"),
+            ),
+            (
+                "Einkaufen um 18:15 Uhr",
+                "Einkaufen",
+                Some("2026-12-01"),
+                Some("18:15"),
+            ),
+            ("Bericht am 2027-02-01", "Bericht", Some("2027-02-01"), None),
+            ("Abgabe Freitag", "Abgabe", Some("2026-12-04"), None),
+            (
+                "Lunch with Sam Wednesday 12:30",
+                "Lunch with Sam",
+                Some("2026-12-02"),
+                Some("12:30"),
+            ),
+            ("Plan überdenken", "Plan überdenken", None, None),
+        ];
+        for (raw, title, date, time) in cases {
+            let r = p(raw);
+            assert_eq!(&r.title, title, "{raw}");
+            assert_eq!(r.date.as_deref(), *date, "{raw}");
+            assert_eq!(r.start_time.as_deref(), *time, "{raw}");
+        }
     }
 }

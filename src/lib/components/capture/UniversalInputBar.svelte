@@ -1,29 +1,36 @@
 <script lang="ts">
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
-  import { commands, type ParsedCapturePreview } from "../../bindings";
+  import X from "@lucide/svelte/icons/x";
+  import { commands, type DismissedToken, type ParsedCapturePreview } from "../../bindings";
   import { formatDay, m } from "../../i18n/index.svelte";
   import { itemTypeLabel, priorityLabel, tokenKindLabel } from "../../i18n/labels";
   import { call, errorMessage, isTauri } from "../../ipc/client";
+  import { captureStore } from "../../stores/capture.svelte";
+  import { tasksStore } from "../../stores/tasks.svelte";
   import { toLocalIsoWithOffset } from "../../utils/dates";
+  import { browserTimeZone } from "../../utils/taskInput";
 
   let raw = $state("");
+  let dismissed = $state<DismissedToken[]>([]);
   let preview = $state<ParsedCapturePreview | null>(null);
   let parseError = $state<string | null>(null);
-  let notice = $state<string | null>(null);
+  let submitting = $state(false);
   let input: HTMLInputElement | undefined = $state();
   const backendAvailable = isTauri();
   let seq = 0;
 
+  const editing = $derived(captureStore.editing);
+
   $effect(() => {
     const text = raw;
-    notice = null;
+    const ignored = $state.snapshot(dismissed);
     if (!backendAvailable || text.trim() === "") {
       preview = null;
       parseError = null;
       return;
     }
     const current = ++seq;
-    call(() => commands.parseQuickInput(text, toLocalIsoWithOffset(new Date())))
+    call(() => commands.parseQuickInput(text, toLocalIsoWithOffset(new Date()), ignored))
       .then((result) => {
         if (current !== seq) return;
         preview = result;
@@ -35,12 +42,86 @@
       });
   });
 
+  // Abwahlen, deren Text nicht mehr in der Eingabe steht, verfallen.
+  $effect(() => {
+    const lower = raw.toLowerCase();
+    if (dismissed.some((d) => !lower.includes(d.text.toLowerCase()))) {
+      dismissed = dismissed.filter((d) => lower.includes(d.text.toLowerCase()));
+    }
+  });
+
+  let lastPrefill = 0;
+  $effect(() => {
+    const prefill = captureStore.prefill;
+    if (!prefill || prefill.seq === lastPrefill) return;
+    lastPrefill = prefill.seq;
+    raw = prefill.text;
+    dismissed = [];
+    queueMicrotask(() => {
+      input?.focus();
+      input?.setSelectionRange(raw.length, raw.length);
+    });
+  });
+
+  let lastFocus = 0;
+  $effect(() => {
+    const request = captureStore.focusRequest;
+    if (request === lastFocus) return;
+    lastFocus = request;
+    input?.focus();
+  });
+
+  function reset() {
+    raw = "";
+    dismissed = [];
+    preview = null;
+    captureStore.cancelEdit();
+  }
+
+  async function submit() {
+    if (raw.trim() === "" || submitting) return;
+    if (!backendAvailable) {
+      parseError = m.backend_unavailable();
+      return;
+    }
+    submitting = true;
+    try {
+      const target = captureStore.editing;
+      const created = await call(() =>
+        commands.submitQuickInput({
+          raw,
+          now_iso: toLocalIsoWithOffset(new Date()),
+          timezone: browserTimeZone(),
+          dismissed: $state.snapshot(dismissed),
+          target_id: target?.id ?? null,
+        }),
+      );
+      reset();
+      const title = created.title;
+      const text =
+        target !== null
+          ? m.capture_updated_task({ title })
+          : created.item_type === "event"
+            ? m.capture_created_event({ title })
+            : created.item_type === "note"
+              ? m.capture_created_note({ title })
+              : m.capture_created_task({ title });
+      tasksStore.show(text, "info", created.item_type === "task");
+    } catch (err) {
+      parseError = errorMessage(err);
+    } finally {
+      submitting = false;
+    }
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
-      raw = "";
-    } else if (event.key === "Enter" && raw.trim() !== "") {
       event.preventDefault();
-      notice = m.capture_submit_pending();
+      reset();
+      input?.blur();
+    } else if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      void submit();
     }
   }
 
@@ -52,11 +133,33 @@
     }
   }
 
+  function dismiss(token: DismissedToken) {
+    dismissed = [...dismissed, { kind: token.kind, text: token.text }];
+  }
+
+  function restore(token: DismissedToken) {
+    dismissed = dismissed.filter((d) => !(d.kind === token.kind && d.text.toLowerCase() === token.text.toLowerCase()));
+  }
+
+  function recurrenceText(frequency: string): string {
+    switch (frequency) {
+      case "daily":
+        return m.tasks_recurrence_daily();
+      case "weekly":
+        return m.tasks_recurrence_weekly();
+      case "monthly":
+        return m.tasks_recurrence_monthly();
+      default:
+        return m.tasks_recurrence_yearly();
+    }
+  }
+
   const details = $derived.by(() => {
     if (!preview) return [] as string[];
     const parts: string[] = [];
     if (preview.date) parts.push(formatDay(preview.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
     if (preview.start_time) parts.push(preview.end_time ? `${preview.start_time}–${preview.end_time}` : preview.start_time);
+    if (preview.recurrence) parts.push(`${m.capture_recurrence()}: ${recurrenceText(preview.recurrence.frequency)}`);
     if (preview.priority) parts.push(`${m.token_priority()}: ${priorityLabel(preview.priority)}`);
     if (preview.category) parts.push(`@${preview.category}`);
     for (const tag of preview.tags) parts.push(`#${tag}`);
@@ -68,6 +171,20 @@
 <svelte:window onkeydown={onWindowKeydown} />
 
 <div class="relative">
+  {#if editing}
+    <div class="mb-1.5 flex items-center gap-2 px-1 text-xs text-accent">
+      <span class="font-medium">{m.capture_edit_mode({ title: editing.title })}</span>
+      <button
+        type="button"
+        onclick={reset}
+        class="inline-flex items-center rounded p-0.5 hover:bg-accent-soft"
+        title={m.capture_edit_cancel()}
+        aria-label={m.capture_edit_cancel()}
+      >
+        <X size={12} />
+      </button>
+    </div>
+  {/if}
   <label class="sr-only" for="universal-input">{m.capture_label()}</label>
   <div
     class="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 shadow-elevated focus-within:border-accent"
@@ -89,8 +206,9 @@
     </kbd>
     <button
       type="button"
-      disabled
-      title={m.capture_submit_pending()}
+      disabled={raw.trim() === "" || submitting}
+      onclick={submit}
+      title={m.capture_save_hint()}
       class="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-contrast disabled:opacity-40"
     >
       <CornerDownLeft size={14} />
@@ -115,19 +233,39 @@
           <span class="rounded-md bg-surface-muted px-1.5 py-0.5 text-fg-muted">{part}</span>
         {/each}
       </div>
-      {#if preview.tokens.length > 0}
+      {#if preview.tokens.length > 0 || dismissed.length > 0}
         <ul class="mt-1 flex flex-wrap gap-1" aria-label={m.capture_label()}>
           {#each preview.tokens as token (`${token.start}-${token.end}`)}
-            <li class="rounded-full border border-border px-2 py-0.5 text-fg-muted" title={tokenKindLabel(token.kind)}>
-              <span class="text-[10px] uppercase">{tokenKindLabel(token.kind)}</span>
-              <span class="ml-1 font-mono text-fg">{token.text}</span>
+            <li>
+              <button
+                type="button"
+                onclick={() => dismiss(token)}
+                class="rounded-full border border-border px-2 py-0.5 text-fg-muted hover:border-danger"
+                title={m.capture_chip_dismiss({ text: token.text })}
+              >
+                <span class="text-[10px] uppercase">{tokenKindLabel(token.kind)}</span>
+                <span class="ml-1 font-mono text-fg">{token.text}</span>
+              </button>
+            </li>
+          {/each}
+          {#each dismissed as token (`${token.kind}-${token.text}`)}
+            <li>
+              <button
+                type="button"
+                onclick={() => restore(token)}
+                class="rounded-full border border-dashed border-border px-2 py-0.5 text-fg-muted line-through opacity-70 hover:opacity-100"
+                title={m.capture_chip_restore({ text: token.text })}
+              >
+                <span class="text-[10px] uppercase">{tokenKindLabel(token.kind)}</span>
+                <span class="ml-1 font-mono">{token.text}</span>
+              </button>
             </li>
           {/each}
         </ul>
       {/if}
     {/if}
-    {#if notice}
-      <p class="mt-1 text-fg-muted">{notice}</p>
+    {#if raw.trim() !== ""}
+      <p class="mt-1 text-fg-muted">{m.capture_save_hint()}</p>
     {/if}
   </div>
 </div>

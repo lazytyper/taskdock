@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-duplicate-task"
+description = "Enables the duplicate_task command without any pre-configured scope."
+commands.allow = ["duplicate_task"]
+
+[[permission]]
+identifier = "deny-duplicate-task"
+description = "Denies the duplicate_task command without any pre-configured scope."
+commands.deny = ["duplicate_task"]

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { commands } from "../bindings";
   import EventRow from "../components/calendar/EventRow.svelte";
-  import TaskRow from "../components/tasks/TaskRow.svelte";
+  import TaskList from "../components/tasks/TaskList.svelte";
   import Panel from "../components/ui/Panel.svelte";
   import ResourceState from "../components/ui/ResourceState.svelte";
   import ViewHeader from "../components/ui/ViewHeader.svelte";
@@ -9,44 +9,67 @@
   import { call } from "../ipc/client";
   import { Resource } from "../stores/resource.svelte";
   import { addDays, startOfLocalDay, toLocalDateString, toUtcIso } from "../utils/dates";
+  import { isOverdue } from "../utils/taskFilters";
 
-  const now = new Date();
-  const dayStart = startOfLocalDay(now);
-  const dayEnd = addDays(dayStart, 1);
+  let now = $state(new Date());
+  const dayStart = $derived(startOfLocalDay(now));
+  const dayEnd = $derived(addDays(dayStart, 1));
 
   const tasks = new Resource(
     () =>
       call(() =>
         commands.listTasks({
           scope: "open",
-          scheduled_until: toLocalDateString(now),
-          due_before: toUtcIso(dayEnd),
+          scheduled_until: toLocalDateString(new Date()),
+          due_before: toUtcIso(addDays(startOfLocalDay(new Date()), 1)),
           limit: null,
+          sort: null,
+          category_id: null,
+          tag: null,
         }),
       ),
     ["task"],
   );
   const events = new Resource(
-    () => call(() => commands.listEventsInRange(toUtcIso(dayStart), toUtcIso(dayEnd))),
+    () => {
+      const start = startOfLocalDay(new Date());
+      return call(() => commands.listEventsInRange(toUtcIso(start), toUtcIso(addDays(start, 1))));
+    },
     ["event"],
   );
 
   $effect(() => tasks.start());
   $effect(() => events.start());
+  $effect(() => {
+    const timer = setInterval(() => (now = new Date()), 60_000);
+    return () => clearInterval(timer);
+  });
+
+  const overdue = $derived((tasks.data ?? []).filter((task) => isOverdue(task, now)));
+  const today = $derived((tasks.data ?? []).filter((task) => !isOverdue(task, now)));
 </script>
 
 <ViewHeader title={m.today_heading()} subtitle={formatDate(now, { dateStyle: "full" })} />
 
 <div class="grid gap-4 lg:grid-cols-2">
-  <Panel title={m.today_open_tasks()}>
-    <ResourceState resource={tasks} empty={m.today_no_tasks()}>
-      {#snippet children(items)}
-        <ul>
-          {#each items as task (task.id)}<TaskRow {task} />{/each}
-        </ul>
-      {/snippet}
-    </ResourceState>
-  </Panel>
+  <div class="grid content-start gap-4">
+    {#if overdue.length > 0}
+      <Panel title={m.tasks_section_overdue()}>
+        <TaskList tasks={overdue} {now} />
+      </Panel>
+    {/if}
+    <Panel title={m.tasks_section_today()}>
+      <ResourceState resource={tasks} empty={m.today_no_tasks()}>
+        {#snippet children()}
+          {#if today.length === 0}
+            <p class="text-sm text-fg-muted">{m.today_no_tasks()}</p>
+          {:else}
+            <TaskList tasks={today} {now} />
+          {/if}
+        {/snippet}
+      </ResourceState>
+    </Panel>
+  </div>
   <Panel title={m.today_events()}>
     <ResourceState resource={events} empty={m.today_no_events()}>
       {#snippet children(items)}

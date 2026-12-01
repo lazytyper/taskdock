@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-task-pinned"
+description = "Enables the set_task_pinned command without any pre-configured scope."
+commands.allow = ["set_task_pinned"]
+
+[[permission]]
+identifier = "deny-set-task-pinned"
+description = "Denies the set_task_pinned command without any pre-configured scope."
+commands.deny = ["set_task_pinned"]

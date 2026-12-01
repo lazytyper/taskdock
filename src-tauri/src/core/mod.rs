@@ -3,10 +3,16 @@
 pub mod models;
 pub mod nlp;
 mod notes_service;
+pub mod quick_capture;
 pub mod settings;
+pub mod task_models;
+pub mod task_recurrence;
+pub mod task_undo;
+pub mod tasks_service;
 mod taxonomy_service;
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use chrono::DateTime;
 
@@ -22,13 +28,21 @@ const MAX_SEARCH_RESULTS: u32 = 50;
 
 pub struct AppCore {
     db: DbManager,
+    undo: Mutex<task_undo::UndoStack>,
 }
 
 impl AppCore {
     pub fn open(data_dir: &Path) -> CoreResult<Self> {
         Ok(Self {
             db: DbManager::open_in_dir(data_dir)?,
+            undo: Mutex::new(task_undo::UndoStack::default()),
         })
+    }
+
+    fn undo_stack(&self) -> MutexGuard<'_, task_undo::UndoStack> {
+        self.undo
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn health(&self) -> CoreResult<HealthInfo> {
@@ -112,11 +126,21 @@ impl AppCore {
 
     /// `now_iso` ist ein RFC-3339-Zeitstempel mit lokalem Offset; dessen Kalendertag
     /// dient als Bezug für relative Angaben wie „morgen“.
-    pub fn parse_quick_input(&self, raw: &str, now_iso: &str) -> CoreResult<ParsedCapturePreview> {
-        let now = DateTime::parse_from_rfc3339(now_iso)
-            .map_err(|e| CoreError::validation("now_iso", e.to_string()))?;
-        Ok(nlp::parse(raw, now.date_naive()))
+    pub fn parse_quick_input(
+        &self,
+        raw: &str,
+        now_iso: &str,
+        dismissed: &[nlp::DismissedToken],
+    ) -> CoreResult<ParsedCapturePreview> {
+        let now = parse_local_now(now_iso)?;
+        Ok(nlp::parse_with(raw, now, dismissed))
     }
+}
+
+fn parse_local_now(now_iso: &str) -> CoreResult<chrono::NaiveDateTime> {
+    DateTime::parse_from_rfc3339(now_iso)
+        .map(|now| now.naive_local())
+        .map_err(|e| CoreError::validation("now_iso", e.to_string()))
 }
 
 fn validate_date(field: &str, value: &str) -> CoreResult<()> {
@@ -169,9 +193,9 @@ mod tests {
             core.list_events_in_range("2026-01-01", "2026-02-01T00:00:00Z"),
             Err(CoreError::Validation { .. })
         ));
-        assert!(core.parse_quick_input("x", "kein datum").is_err());
+        assert!(core.parse_quick_input("x", "kein datum", &[]).is_err());
         let preview = core
-            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00")
+            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00", &[])
             .unwrap();
         assert_eq!(preview.date.as_deref(), Some("2027-01-01"));
     }
