@@ -8,6 +8,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Sun from "@lucide/svelte/icons/sun";
+  import ReminderBanner from "../components/calendar/ReminderBanner.svelte";
   import UniversalInputBar from "../components/capture/UniversalInputBar.svelte";
   import { i18n, m } from "../i18n/index.svelte";
   import GlobalShortcuts from "../keyboard/GlobalShortcuts.svelte";
@@ -43,8 +44,13 @@
 
   const ActiveView = $derived([...primary, ...secondary].find((item) => item.id === shell.view)?.view ?? TodayView);
 
-  /** Alt+1 … Alt+8 springt direkt zu den Bereichen. */
+  /** Alt+1 … Alt+8 springt direkt zu den Bereichen, Strg/Cmd+3 zum Kalender. */
   function onKeydown(event: KeyboardEvent) {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === "3") {
+      event.preventDefault();
+      shell.navigate("calendar");
+      return;
+    }
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
     const index = Number.parseInt(event.key, 10) - 1;
     const item = [...primary, ...secondary][index];
@@ -64,7 +70,7 @@
       type="button"
       onclick={() => shell.navigate(item.id)}
       aria-current={shell.view === item.id ? "page" : undefined}
-      title={`${item.label()} (Alt+${index + 1})`}
+      title={`${item.label()} (Alt+${index + 1}${item.id === "calendar" ? ", Ctrl+3" : ""})`}
       class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors
         {shell.view === item.id ? 'bg-accent-soft font-medium text-accent' : 'text-fg hover:bg-surface-muted'}"
     >
@@ -73,6 +79,8 @@
     </button>
   </li>
 {/snippet}
+
+<ReminderBanner />
 
 {#key i18n.locale}
   <div class="grid h-full grid-cols-[220px_1fr] bg-bg text-fg">
