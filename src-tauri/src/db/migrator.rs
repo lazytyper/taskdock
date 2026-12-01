@@ -239,6 +239,10 @@ mod tests {
         conn
     }
 
+    fn latest_version() -> i32 {
+        embedded().unwrap().last().unwrap().version
+    }
+
     fn fake(version: i32, sql: &str) -> Migration {
         Migration {
             version,
@@ -269,7 +273,7 @@ mod tests {
                 .unwrap();
             assert_eq!(found, 1, "Tabelle {table} fehlt");
         }
-        assert_eq!(current_version(&conn).unwrap(), 1);
+        assert_eq!(current_version(&conn).unwrap(), latest_version());
         let checksum: String = conn
             .query_row(
                 "SELECT checksum FROM schema_migrations WHERE version = 1",
@@ -285,7 +289,7 @@ mod tests {
         let mut conn = migrated();
         let report = run(&mut conn, None, &embedded().unwrap()).unwrap();
         assert!(report.applied.is_empty());
-        assert_eq!(report.current_version, 1);
+        assert_eq!(report.current_version, latest_version());
     }
 
     #[test]

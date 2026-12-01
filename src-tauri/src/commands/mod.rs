@@ -7,6 +7,7 @@ mod note_cmds;
 mod search_cmds;
 mod system_cmds;
 mod task_cmds;
+mod taxonomy_cmds;
 
 use tauri_specta::{collect_commands, collect_events, Builder, ErrorHandlingMode};
 
@@ -30,6 +31,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             task_cmds::list_tasks,
             event_cmds::list_events_in_range,
             note_cmds::list_notes,
+            note_cmds::get_note,
+            note_cmds::create_note,
+            note_cmds::update_note,
+            note_cmds::delete_note,
+            note_cmds::set_note_category,
+            note_cmds::set_note_tags,
+            note_cmds::set_note_links,
+            note_cmds::list_linked_notes,
+            note_cmds::list_link_targets,
+            taxonomy_cmds::list_taxonomy,
+            taxonomy_cmds::upsert_category,
             search_cmds::search_global,
         ])
         .events(collect_events![DomainChanged])

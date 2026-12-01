@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upsert-category"
+description = "Enables the upsert_category command without any pre-configured scope."
+commands.allow = ["upsert_category"]
+
+[[permission]]
+identifier = "deny-upsert-category"
+description = "Denies the upsert_category command without any pre-configured scope."
+commands.deny = ["upsert_category"]
