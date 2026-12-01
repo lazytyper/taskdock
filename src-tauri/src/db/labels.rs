@@ -5,86 +5,17 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension};
 
-use crate::core::models::ItemType;
-use crate::core::task_models::{CategoryRef, TagRef};
-use crate::db::{new_id, now_utc_iso};
+use crate::core::models::{ItemType, TagRef};
+use crate::core::task_models::CategoryRef;
+use crate::db::taxonomy_repo;
 use crate::error::{CoreError, CoreResult};
 
-const CATEGORY_PALETTE: [&str; 8] = [
-    "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316",
-];
-
-fn normalize(field: &str, name: &str) -> CoreResult<String> {
-    let name = name.trim().trim_start_matches(['#', '@']).trim();
-    if name.is_empty() {
-        return Err(CoreError::validation(field, "Name darf nicht leer sein"));
-    }
-    Ok(name.to_string())
-}
-
+/// Kategorie über ihren Namen auflösen (ohne Groß-/Kleinschreibung) und bei Bedarf anlegen.
 pub fn ensure_category(conn: &Connection, name: &str) -> CoreResult<CategoryRef> {
-    let name = normalize("category", name)?;
-    let existing = conn
-        .query_row(
-            "SELECT id, name, color FROM categories WHERE name = ?1 COLLATE NOCASE",
-            [&name],
-            |r| {
-                Ok(CategoryRef {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    color: r.get(2)?,
-                })
-            },
-        )
-        .optional()?;
-    if let Some(category) = existing {
-        return Ok(category);
-    }
-    let count = conn.query_row("SELECT COUNT(*) FROM categories", [], |r| {
-        r.get::<_, i64>(0)
-    })? as usize;
-    let color = CATEGORY_PALETTE[count % CATEGORY_PALETTE.len()].to_string();
-    let id = new_id();
-    let now = now_utc_iso();
-    conn.execute(
-        "INSERT INTO categories (id, name, color, sort_order, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-        params![id, name, color, count as f64, now],
-    )?;
-    Ok(CategoryRef { id, name, color })
-}
-
-pub fn ensure_tag(conn: &Connection, name: &str) -> CoreResult<TagRef> {
-    let name = normalize("tag", name)?;
-    let existing = conn
-        .query_row(
-            "SELECT id, name, color FROM tags WHERE name = ?1 COLLATE NOCASE",
-            [&name],
-            |r| {
-                Ok(TagRef {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    color: r.get(2)?,
-                })
-            },
-        )
-        .optional()?;
-    if let Some(tag) = existing {
-        return Ok(tag);
-    }
-    let id = new_id();
-    let now = now_utc_iso();
-    conn.execute(
-        "INSERT INTO tags (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-        params![id, name, now],
-    )?;
-    Ok(TagRef {
-        id,
-        name,
-        color: None,
-    })
+    let id = taxonomy_repo::ensure_category_by_name(conn, name)?;
+    category_by_id(conn, &id)?.ok_or_else(|| CoreError::NotFound(format!("category {id}")))
 }
 
 pub fn category_by_id(conn: &Connection, id: &str) -> CoreResult<Option<CategoryRef>> {
@@ -104,18 +35,7 @@ pub fn category_by_id(conn: &Connection, id: &str) -> CoreResult<Option<Category
 }
 
 pub fn tags_of(conn: &Connection, item_type: ItemType, item_id: &str) -> CoreResult<Vec<TagRef>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT g.id, g.name, g.color FROM item_tags it JOIN tags g ON g.id = it.tag_id
-         WHERE it.item_type = ?1 AND it.item_id = ?2 ORDER BY g.name COLLATE NOCASE",
-    )?;
-    let rows = stmt.query_map(params![item_type.as_str(), item_id], |r| {
-        Ok(TagRef {
-            id: r.get(0)?,
-            name: r.get(1)?,
-            color: r.get(2)?,
-        })
-    })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    taxonomy_repo::tags_for_item(conn, item_type, item_id)
 }
 
 /// Alle Tags aller Elemente eines Typs, gruppiert nach Element-ID.
@@ -152,37 +72,14 @@ pub fn set_item_tags(
     item_id: &str,
     names: &[String],
 ) -> CoreResult<Vec<TagRef>> {
-    let mut wanted: Vec<TagRef> = Vec::new();
-    for name in names {
-        let tag = ensure_tag(conn, name)?;
-        if !wanted.iter().any(|t| t.id == tag.id) {
-            wanted.push(tag);
-        }
-    }
-    let current = tags_of(conn, item_type, item_id)?;
-    for tag in &current {
-        if !wanted.iter().any(|t| t.id == tag.id) {
-            conn.execute(
-                "DELETE FROM item_tags WHERE item_type = ?1 AND item_id = ?2 AND tag_id = ?3",
-                params![item_type.as_str(), item_id, tag.id],
-            )?;
-        }
-    }
-    let now = now_utc_iso();
-    for tag in &wanted {
-        if !current.iter().any(|t| t.id == tag.id) {
-            conn.execute(
-                "INSERT INTO item_tags (item_type, item_id, tag_id, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![item_type.as_str(), item_id, tag.id, now],
-            )?;
-        }
-    }
+    taxonomy_repo::set_item_tags(conn, item_type, item_id, names)?;
     tags_of(conn, item_type, item_id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::new_id;
     use crate::db::test_support::open_temp;
 
     #[test]
@@ -194,11 +91,11 @@ mod tests {
             assert_eq!(a.id, b.id);
             assert_eq!(b.name, "Arbeit");
             let other = ensure_category(tx, "Privat")?;
-            assert_ne!(a.color, other.color);
+            assert_ne!(a.id, other.id);
 
-            let tag = ensure_tag(tx, "#Steuer")?;
-            assert_eq!(ensure_tag(tx, "steuer")?.id, tag.id);
-            assert!(ensure_tag(tx, "  ").is_err());
+            let tag = taxonomy_repo::ensure_tag_by_name(tx, "#Steuer")?;
+            assert_eq!(taxonomy_repo::ensure_tag_by_name(tx, "steuer")?, tag);
+            assert!(taxonomy_repo::ensure_tag_by_name(tx, "  ").is_err());
             Ok(())
         })
         .unwrap();

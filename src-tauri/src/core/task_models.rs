@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::models::{ItemType, TaskStatus};
+use super::models::{ItemType, TagRef, TaskStatus};
 use super::nlp::DismissedToken;
 use super::task_recurrence::{AnchorMode, RecurrenceSpec};
 
@@ -13,13 +13,6 @@ pub struct CategoryRef {
     pub id: String,
     pub name: String,
     pub color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
-pub struct TagRef {
-    pub id: String,
-    pub name: String,
-    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]

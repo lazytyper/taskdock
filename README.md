@@ -4,7 +4,7 @@ TaskDock ist ein schneller, ressourcensparender Desktop-Organizer für **Aufgabe
 
 Stack: **Tauri 2** · **Rust** · **SQLite** (rusqlite, WAL, FTS5) · **Svelte 5** + TypeScript + Vite · Tailwind CSS v4 · Paraglide JS (i18n).
 
-> **Status: Grundgerüst (v0.1).** Lauffähig sind App-Shell, Datenbank mit vollständigem Schema und Migrationen, typsichere IPC, Einstellungen, globale Volltextsuche mit Filtern, die vollständige [Notizverwaltung](#notizen) und eine Live-Vorschau der universellen Eingabezeile. Anlegen und Bearbeiten von Aufgaben und Terminen folgt in den nächsten Ausbaustufen (siehe [Roadmap](#roadmap)).
+> **Status: Grundgerüst (v0.1).** Lauffähig sind App-Shell, Datenbank mit vollständigem Schema und Migrationen, typsichere IPC, Einstellungen, globale Volltextsuche mit Filtern, die vollständige [Notizverwaltung](#notizen), die [Aufgabenverwaltung](#aufgaben--eingabezeile) und die universelle Eingabezeile mit lokalem Parser. Termine folgen in der nächsten Ausbaustufe (siehe [Roadmap](#roadmap)).
 
 ## Datenschutz: offline, keine Telemetrie
 
@@ -17,6 +17,32 @@ Stack: **Tauri 2** · **Rust** · **SQLite** (rusqlite, WAL, FTS5) · **Svelte 5
 - Vor jeder Schema-Migration einer bestehenden Datenbank legt TaskDock automatisch ein Backup unter `<Datenverzeichnis>/backups/pre-migration-v<alt>-to-v<neu>-<zeit>.db` an.
 
 Netzwerkzugriff wird nur **beim Entwickeln/Bauen** benötigt (npm- und crates.io-Pakete herunterladen). Auch die i18n-Kompilierung (Paraglide) läuft lokal; das Message-Format-Plugin wird aus `node_modules` geladen, nicht von einem CDN.
+
+## Aufgaben & Eingabezeile
+
+Die **Eingabezeile** (oben, `Strg+K` fokussiert, `Strg+N` startet eine neue Eingabe) legt Aufgaben, Termine und Notizen aus einem Satz an. Der Parser läuft lokal in Rust (Deutsch und Englisch), zeigt eine Live-Vorschau und erkannte Bestandteile als Chips – ein Klick auf einen Chip wählt die Erkennung ab (durchgestrichen), ein weiterer Klick aktiviert sie wieder. **Enter** speichert, **Esc** bricht ab.
+
+| Eingabe | Ergebnis |
+|---|---|
+| `Internetrechnung bezahlen` | Aufgabe ohne Termin |
+| `Morgen 14:30 Arzttermin` | Aufgabe, morgen 14:30 fällig |
+| `Freitag 10 Uhr Telefonat` | Aufgabe, Freitag 10:00 fällig |
+| `Jeden Montag 8 Uhr Wochenplanung` | wiederkehrende Aufgabe (nächste Instanz entsteht beim Erledigen) |
+| `In 30 Minuten E-Mails überprüfen` | Aufgabe, fällig in 30 Minuten |
+| `Notiz: Idee für ein neues Musikvideo` | Notiz |
+| `Aufgabe: Softwareprojekt weiterentwickeln #Projekt !hoch` | Aufgabe mit Tag `projekt` und hoher Priorität |
+
+Syntax: `morgen`/`übermorgen`, Wochentage (`Freitag`, `am Montag`, `nächsten Dienstag`, kurze Namen wie `Mo`/`fri` nur mit Zusatz wie `next fri`), `in N Minuten/Stunden/Tagen/Wochen/Monaten`, Datum (`18.05.`, `2027-01-15`), Uhrzeiten (`14:30`, `10 Uhr`, `um 9`), Zeitspannen (`14-15:30 Uhr`, ergibt einen Termin), Wiederholungen (`jeden Montag`, `täglich`, `werktags`, `alle 3 Tage`, `jeden 2. Mittwoch`, `monatlich am 3.`, `every friday`), `#tag`, `@Kategorie`, Priorität (`!hoch`/`!mittel`/`!niedrig`, `!!`), Erinnerung (`~30m`, `~2h`, `~1d`), Präfixe `Aufgabe:`/`Termin:`/`Notiz:` sowie englische Entsprechungen (`tomorrow`, `in 2 hours`). Text in Anführungszeichen bleibt unverändert im Titel.
+
+Aufgabenverwaltung:
+
+- Aufgabenliste mit **Inline-Bearbeitung** (Doppelklick oder `F2` für den Titel, Pfeil rechts für Details: Beschreibung, Datum/Uhrzeit, Priorität, Kategorie, Tags, Erinnerung, Wiederholung, Aufwand, Unteraufgaben – `Strg+Enter` speichert, `Esc` verwirft). Bestehende Aufgaben lassen sich auch in der Eingabezeile bearbeiten (Stift-Symbol „In der Eingabezeile bearbeiten“).
+- Filter: Alle, Heute, Morgen, Diese Woche, Überfällig, Ohne Termin, Hohe Priorität, Erledigt. Überfällige Aufgaben sind rot hervorgehoben; die Ansicht „Heute“ trennt Überfälliges und Heutiges.
+- Sortierung „Automatisch“ (angeheftet, Priorität, Termin) oder „Manuell“ mit Drag-and-drop (alternativ `Alt+↑/↓` auf einer fokussierten Aufgabe).
+- Anheften, Duplizieren, Archivieren (erledigte/abgebrochene Aufgaben erscheinen im Archiv), Löschen, Unteraufgaben.
+- Wiederkehrende Aufgaben (täglich, werktags, wöchentlich, alle 2 Wochen, monatlich, jährlich): Beim Erledigen entsteht die nächste Instanz (Termin-basiert oder ab Erledigung), inklusive Tags, Erinnerungen und offener Unteraufgaben.
+- **Rückgängig/Wiederholen** für Aufgabenänderungen (`Strg+Z` / `Strg+Umschalt+Z`, auch über den Hinweis nach einer Aktion; Stapel im Arbeitsspeicher, 100 Schritte).
+- Kürzel: `Strg+N` neue Eingabe, `F2` Titel bearbeiten, `Strg+1` Heute, `Strg+2` Aufgaben, `Leertaste` erledigen, `Entf` löschen, `Alt+1…8` Bereiche.
 
 ## Voraussetzungen
 
@@ -166,10 +192,6 @@ Architekturprinzipien: Das Frontend kennt kein SQL und ruft ausschließlich gene
 
 ## Roadmap
 
-Nächste Ausbaustufe (**Aufgabenverwaltung**):
-
-- Commands `create_task`, `update_task`, `complete_task`, `delete_task`, Subtasks, Reorder (Fractional Order)
-- `submit_quick_input`: Speichern aus der Eingabezeile inkl. Kategorien/Tags (Upsert) und Erinnerungen
-- Aufgabendetail-Ansicht, Erledigen per Klick/Tastatur, Filter nach Kategorie/Tag
+Aufgabenverwaltung und Eingabezeile sind umgesetzt (siehe oben). Offene Punkte dort: OS-Benachrichtigungen für Erinnerungen, Undo für Termine/Notizen.
 
 Danach: Termine inkl. Wiederholungen (Recurrence-Engine, Zeitzonen), Erinnerungen mit OS-Benachrichtigungen, Sidebar- und Quick-Capture-Fenster, System-Tray, globale Hotkeys mit Wayland-Fallback (`taskdock --quick-capture`), automatische Backups und Export (JSON/Markdown/ICS), englische Übersetzung vervollständigen.

@@ -9,6 +9,7 @@
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Sun from "@lucide/svelte/icons/sun";
   import UniversalInputBar from "../components/capture/UniversalInputBar.svelte";
+  import TaskRuntime from "../components/tasks/TaskRuntime.svelte";
   import { i18n, m } from "../i18n/index.svelte";
   import GlobalShortcuts from "../keyboard/GlobalShortcuts.svelte";
   import { shell, type ViewId } from "../stores/shell.svelte";
@@ -57,6 +58,8 @@
 
 <svelte:window onkeydown={onKeydown} />
 <GlobalShortcuts />
+
+<TaskRuntime />
 
 {#snippet navButton(item: NavItem, index: number)}
   <li>

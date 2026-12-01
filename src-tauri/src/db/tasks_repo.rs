@@ -2,9 +2,11 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::core::models::{ItemType, TaskFilter, TaskScope, TaskSort, TaskStatus, TaskSummary};
+use crate::core::models::{
+    ItemType, TagRef, TaskFilter, TaskScope, TaskSort, TaskStatus, TaskSummary,
+};
 use crate::core::task_models::{
-    CategoryRef, RecurrenceDto, RecurrenceInput, ReminderDto, SubtaskDto, TagRef, TaskDetail,
+    CategoryRef, RecurrenceDto, RecurrenceInput, ReminderDto, SubtaskDto, TaskDetail,
 };
 use crate::core::task_recurrence::{AnchorMode, RecurrenceFrequency, RecurrenceSpec};
 use crate::db::{labels, new_id, now_utc_iso};

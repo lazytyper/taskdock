@@ -30,6 +30,8 @@ export function tokenKindLabel(kind: TokenKind): string {
       return m.token_time();
     case "time_range":
       return m.token_time_range();
+    case "recurrence":
+      return m.token_recurrence();
   }
 }
 

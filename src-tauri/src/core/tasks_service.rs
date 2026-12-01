@@ -1258,7 +1258,9 @@ mod tests {
             .submit_quick_input(&commit("Notiz: Idee für ein neues Musikvideo"))
             .unwrap();
         assert_eq!(n.item_type, ItemType::Note);
-        let hits = core.search_global("Musikvideo", None).unwrap();
+        let hits = core
+            .search_global("Musikvideo", &Default::default())
+            .unwrap();
         assert_eq!(hits.len(), 1);
 
         assert!(core.submit_quick_input(&commit("   ")).is_err());

@@ -12,7 +12,7 @@ pub use notes::*;
 pub use search::*;
 pub use taxonomy::*;
 
-use super::task_models::{CategoryRef, TagRef};
+use super::task_models::CategoryRef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]

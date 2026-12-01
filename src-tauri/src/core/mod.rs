@@ -5,11 +5,11 @@ pub mod nlp;
 mod notes_service;
 pub mod quick_capture;
 pub mod settings;
-mod taxonomy_service;
 pub mod task_models;
 pub mod task_recurrence;
 pub mod task_undo;
 pub mod tasks_service;
+mod taxonomy_service;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
