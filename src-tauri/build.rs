@@ -15,6 +15,17 @@ fn main() {
             "list_tasks",
             "list_events_in_range",
             "list_notes",
+            "get_note",
+            "create_note",
+            "update_note",
+            "delete_note",
+            "set_note_category",
+            "set_note_tags",
+            "set_note_links",
+            "list_linked_notes",
+            "list_link_targets",
+            "list_taxonomy",
+            "upsert_category",
             "search_global",
         ]);
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

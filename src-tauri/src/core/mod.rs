@@ -2,7 +2,9 @@
 
 pub mod models;
 pub mod nlp;
+mod notes_service;
 pub mod settings;
+mod taxonomy_service;
 
 use std::path::Path;
 
@@ -89,11 +91,23 @@ impl AppCore {
         self.db.read(|c| db::notes_repo::list(c, filter))
     }
 
-    pub fn search_global(&self, query: &str, limit: Option<u32>) -> CoreResult<Vec<SearchHit>> {
-        let limit = limit
+    pub fn search_global(
+        &self,
+        query: &str,
+        filter: &models::SearchFilter,
+    ) -> CoreResult<Vec<SearchHit>> {
+        let limit = filter
+            .limit
             .unwrap_or(MAX_SEARCH_RESULTS)
             .clamp(1, MAX_SEARCH_RESULTS);
-        self.db.read(|c| db::search_repo::search(c, query, limit))
+        if let Some(ts) = &filter.date_from {
+            validate_timestamp("date_from", ts)?;
+        }
+        if let Some(ts) = &filter.date_to {
+            validate_timestamp("date_to", ts)?;
+        }
+        self.db
+            .read(|c| db::search_repo::search(c, query, filter, limit))
     }
 
     /// `now_iso` ist ein RFC-3339-Zeitstempel mit lokalem Offset; dessen Kalendertag
@@ -131,7 +145,10 @@ mod tests {
         let core = AppCore::open(dir.path()).unwrap();
 
         let health = core.health().unwrap();
-        assert_eq!(health.schema_version, 1);
+        assert_eq!(
+            health.schema_version,
+            db::migrator::embedded().unwrap().last().unwrap().version
+        );
         assert!(health.fts5_available);
 
         let updated = core

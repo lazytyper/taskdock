@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Hauptfenster: nur die TaskDock-App-Commands und das Abonnieren von Backend-Events. Keine Dateisystem-, Shell-, HTTP- oder Fensterverwaltungsrechte.",
+  "description": "Hauptfenster: nur die TaskDock-App-Commands, das Abonnieren von Backend-Events und das Öffnen von http(s)-/mailto-Links im Systembrowser. Keine Dateisystem-, Shell-, HTTP- oder Fensterverwaltungsrechte.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -13,6 +13,21 @@
     "allow-list-tasks",
     "allow-list-events-in-range",
     "allow-list-notes",
-    "allow-search-global"
+    "allow-get-note",
+    "allow-create-note",
+    "allow-update-note",
+    "allow-delete-note",
+    "allow-set-note-category",
+    "allow-set-note-tags",
+    "allow-set-note-links",
+    "allow-list-linked-notes",
+    "allow-list-link-targets",
+    "allow-list-taxonomy",
+    "allow-upsert-category",
+    "allow-search-global",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }]
+    }
   ]
 }

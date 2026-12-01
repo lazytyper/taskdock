@@ -4,6 +4,14 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+mod notes;
+mod search;
+mod taxonomy;
+
+pub use notes::*;
+pub use search::*;
+pub use taxonomy::*;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemType {
@@ -122,33 +130,6 @@ pub struct EventSummary {
     pub status: EventStatus,
     pub category_id: Option<String>,
     pub is_recurring: bool,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, Type)]
-pub struct NoteFilter {
-    pub archived: bool,
-    pub limit: Option<u32>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct NoteSummary {
-    pub id: String,
-    pub title: String,
-    pub preview: String,
-    pub pinned: bool,
-    pub is_archived: bool,
-    pub linked_date: Option<String>,
-    pub updated_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct SearchHit {
-    pub item_type: ItemType,
-    pub item_id: String,
-    pub title: String,
-    /// Textausschnitt; Treffer sind mit `\u{2}` (Start) und `\u{3}` (Ende) markiert.
-    pub snippet: String,
-    pub rank: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

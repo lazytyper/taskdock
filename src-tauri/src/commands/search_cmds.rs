@@ -1,7 +1,7 @@
 use tauri::State;
 
 use super::CmdResult;
-use crate::core::models::SearchHit;
+use crate::core::models::{SearchFilter, SearchHit};
 use crate::core::AppCore;
 
 #[tauri::command]
@@ -9,7 +9,7 @@ use crate::core::AppCore;
 pub async fn search_global(
     core: State<'_, AppCore>,
     query: String,
-    limit: Option<u32>,
+    filter: SearchFilter,
 ) -> CmdResult<Vec<SearchHit>> {
-    Ok(core.search_global(&query, limit)?)
+    Ok(core.search_global(&query, &filter)?)
 }

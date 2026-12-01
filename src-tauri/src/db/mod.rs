@@ -6,6 +6,7 @@ pub mod notes_repo;
 pub mod search_repo;
 pub mod settings_repo;
 pub mod tasks_repo;
+pub mod taxonomy_repo;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

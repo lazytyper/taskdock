@@ -15,7 +15,18 @@ export const commands = {
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
 	listEventsInRange: (rangeStart: string, rangeEnd: string, options?: InvokeOptions) => typedError<EventSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_events_in_range", { rangeStart, rangeEnd }, options)),
 	listNotes: (filter: NoteFilter_Deserialize, options?: InvokeOptions) => typedError<NoteSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_notes", { filter }, options)),
-	searchGlobal: (query: string, limit: number | null, options?: InvokeOptions) => typedError<SearchHit[], IpcError_Serialize>(__TAURI_INVOKE("search_global", { query, limit }, options)),
+	getNote: (id: string, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_note", { id }, options)),
+	createNote: (input: NoteCreateInput_Deserialize, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_note", { input }, options)),
+	updateNote: (id: string, patch: NotePatch_Deserialize, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_note", { id, patch }, options)),
+	deleteNote: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_note", { id }, options)),
+	setNoteCategory: (id: string, categoryId: string | null, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_note_category", { id, categoryId }, options)),
+	setNoteTags: (id: string, tags: string[], options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_note_tags", { id, tags }, options)),
+	setNoteLinks: (id: string, links: NoteLinkRef[], options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_note_links", { id, links }, options)),
+	listLinkedNotes: (itemType: ItemType, itemId: string, options?: InvokeOptions) => typedError<NoteSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_linked_notes", { itemType, itemId }, options)),
+	listLinkTargets: (query: string, limit: number | null, options?: InvokeOptions) => typedError<LinkedItem_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_link_targets", { query, limit }, options)),
+	listTaxonomy: (options?: InvokeOptions) => typedError<TaxonomyBundle_Serialize, IpcError_Serialize>(__TAURI_INVOKE("list_taxonomy", undefined, options)),
+	upsertCategory: (input: CategoryInput_Deserialize, options?: InvokeOptions) => typedError<Category_Serialize, IpcError_Serialize>(__TAURI_INVOKE("upsert_category", { input }, options)),
+	searchGlobal: (query: string, filter: SearchFilter_Deserialize, options?: InvokeOptions) => typedError<SearchHit[], IpcError_Serialize>(__TAURI_INVOKE("search_global", { query, filter }, options)),
 };
 
 /** Events */
@@ -28,6 +39,47 @@ export type AppSettings = {
 	theme: ThemePreference,
 	locale: Locale,
 	week_start: WeekStart,
+};
+
+export type Category = Category_Serialize | Category_Deserialize;
+
+/**  Ohne `id` wird eine Kategorie angelegt, mit `id` umbenannt bzw. umgefärbt. */
+export type CategoryInput = CategoryInput_Serialize | CategoryInput_Deserialize;
+
+/**  Ohne `id` wird eine Kategorie angelegt, mit `id` umbenannt bzw. umgefärbt. */
+export type CategoryInput_Deserialize = {
+	id?: string | null,
+	name: string,
+	color?: string | null,
+};
+
+/**  Ohne `id` wird eine Kategorie angelegt, mit `id` umbenannt bzw. umgefärbt. */
+export type CategoryInput_Serialize = {
+	id: string | null,
+	name: string,
+	color: string | null,
+};
+
+export type Category_Deserialize = {
+	id: string,
+	name: string,
+	/**  `#RRGGBB` */
+	color: string,
+	icon?: string | null,
+	is_archived: boolean,
+	/**  Anzahl zugeordneter Aufgaben, Termine und Notizen */
+	usage_count: number,
+};
+
+export type Category_Serialize = {
+	id: string,
+	name: string,
+	/**  `#RRGGBB` */
+	color: string,
+	icon: string | null,
+	is_archived: boolean,
+	/**  Anzahl zugeordneter Aufgaben, Termine und Notizen */
+	usage_count: number,
 };
 
 /**
@@ -101,39 +153,189 @@ export type IpcError_Serialize = {
 
 export type ItemType = "task" | "event" | "note";
 
+/**  Aufgabe oder Termin, mit dem eine Notiz verknüpft ist (bzw. verknüpft werden kann). */
+export type LinkedItem = LinkedItem_Serialize | LinkedItem_Deserialize;
+
+/**  Aufgabe oder Termin, mit dem eine Notiz verknüpft ist (bzw. verknüpft werden kann). */
+export type LinkedItem_Deserialize = {
+	item_type: ItemType,
+	item_id: string,
+	title: string,
+	/**  Aufgaben: Fälligkeit (`due_at`) bzw. geplanter Tag; Termine: Beginn. */
+	date?: string | null,
+	/**  Aufgabe erledigt/abgebrochen bzw. Termin abgesagt */
+	is_closed: boolean,
+};
+
+/**  Aufgabe oder Termin, mit dem eine Notiz verknüpft ist (bzw. verknüpft werden kann). */
+export type LinkedItem_Serialize = {
+	item_type: ItemType,
+	item_id: string,
+	title: string,
+	/**  Aufgaben: Fälligkeit (`due_at`) bzw. geplanter Tag; Termine: Beginn. */
+	date: string | null,
+	/**  Aufgabe erledigt/abgebrochen bzw. Termin abgesagt */
+	is_closed: boolean,
+};
+
 export type Locale = "de" | "en";
 
+export type NoteCreateInput = NoteCreateInput_Serialize | NoteCreateInput_Deserialize;
+
+export type NoteCreateInput_Deserialize = {
+	title: string,
+	content_md?: string | null,
+	category_id?: string | null,
+	tags?: string[] | null,
+	links?: NoteLinkRef[] | null,
+	pinned?: boolean | null,
+	is_favorite?: boolean | null,
+	linked_date?: string | null,
+};
+
+export type NoteCreateInput_Serialize = {
+	title: string,
+	content_md: string | null,
+	category_id: string | null,
+	tags: string[] | null,
+	links: NoteLinkRef[] | null,
+	pinned: boolean | null,
+	is_favorite: boolean | null,
+	linked_date: string | null,
+};
+
+export type NoteDetail = NoteDetail_Serialize | NoteDetail_Deserialize;
+
+export type NoteDetail_Deserialize = {
+	id: string,
+	title: string,
+	content_md: string,
+	category_id?: string | null,
+	pinned: boolean,
+	is_favorite: boolean,
+	is_archived: boolean,
+	linked_date?: string | null,
+	tags: TagRef_Deserialize[],
+	links: LinkedItem_Deserialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+export type NoteDetail_Serialize = {
+	id: string,
+	title: string,
+	content_md: string,
+	category_id: string | null,
+	pinned: boolean,
+	is_favorite: boolean,
+	is_archived: boolean,
+	linked_date: string | null,
+	tags: TagRef_Serialize[],
+	links: LinkedItem_Serialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+/**  Angeheftete Notizen stehen unabhängig von `sort` immer oben. */
 export type NoteFilter = NoteFilter_Serialize | NoteFilter_Deserialize;
 
+/**  Angeheftete Notizen stehen unabhängig von `sort` immer oben. */
 export type NoteFilter_Deserialize = {
 	archived: boolean,
+	favorites_only?: boolean | null,
+	category_id?: string | null,
+	tag_id?: string | null,
+	sort?: NoteSort | null,
 	limit?: number | null,
 };
 
+/**  Angeheftete Notizen stehen unabhängig von `sort` immer oben. */
 export type NoteFilter_Serialize = {
 	archived: boolean,
+	favorites_only: boolean | null,
+	category_id: string | null,
+	tag_id: string | null,
+	sort: NoteSort | null,
 	limit: number | null,
 };
+
+export type NoteLinkRef = {
+	item_type: ItemType,
+	item_id: string,
+};
+
+/**
+ *  Teilaktualisierung (Autosave): nur gesetzte Felder werden geschrieben.
+ *  Kategorie, Tags und Verknüpfungen haben eigene Commands, weil `null` dort
+ *  „entfernen“ bedeutet.
+ */
+export type NotePatch = NotePatch_Serialize | NotePatch_Deserialize;
+
+/**
+ *  Teilaktualisierung (Autosave): nur gesetzte Felder werden geschrieben.
+ *  Kategorie, Tags und Verknüpfungen haben eigene Commands, weil `null` dort
+ *  „entfernen“ bedeutet.
+ */
+export type NotePatch_Deserialize = {
+	title?: string | null,
+	content_md?: string | null,
+	pinned?: boolean | null,
+	is_favorite?: boolean | null,
+	is_archived?: boolean | null,
+};
+
+/**
+ *  Teilaktualisierung (Autosave): nur gesetzte Felder werden geschrieben.
+ *  Kategorie, Tags und Verknüpfungen haben eigene Commands, weil `null` dort
+ *  „entfernen“ bedeutet.
+ */
+export type NotePatch_Serialize = {
+	title: string | null,
+	content_md: string | null,
+	pinned: boolean | null,
+	is_favorite: boolean | null,
+	is_archived: boolean | null,
+};
+
+export type NoteSort = 
+/**  Zuletzt geändert zuerst */
+"updated" | 
+/**  Zuletzt erstellt zuerst */
+"created" | 
+/**  Alphabetisch nach Titel */
+"title";
 
 export type NoteSummary = NoteSummary_Serialize | NoteSummary_Deserialize;
 
 export type NoteSummary_Deserialize = {
 	id: string,
 	title: string,
+	/**  Klartext-Vorschau ohne Markdown-Syntax */
 	preview: string,
+	category_id?: string | null,
 	pinned: boolean,
+	is_favorite: boolean,
 	is_archived: boolean,
 	linked_date?: string | null,
+	tag_names: string[],
+	link_count: number,
+	created_at: string,
 	updated_at: string,
 };
 
 export type NoteSummary_Serialize = {
 	id: string,
 	title: string,
+	/**  Klartext-Vorschau ohne Markdown-Syntax */
 	preview: string,
+	category_id: string | null,
 	pinned: boolean,
+	is_favorite: boolean,
 	is_archived: boolean,
 	linked_date: string | null,
+	tag_names: string[],
+	link_count: number,
+	created_at: string,
 	updated_at: string,
 };
 
@@ -183,14 +385,56 @@ export type ParsedToken = {
 	text: string,
 };
 
+export type SearchFilter = SearchFilter_Serialize | SearchFilter_Deserialize;
+
+export type SearchFilter_Deserialize = {
+	/**  Leer oder `null` = alle Typen */
+	item_types?: ItemType[] | null,
+	/**  Untergrenze (inklusive) für `item_date`, ISO-8601 UTC */
+	date_from?: string | null,
+	/**  Obergrenze (exklusive) für `item_date`, ISO-8601 UTC */
+	date_to?: string | null,
+	/**  Archivierte Notizen und erledigte/abgebrochene Aufgaben einbeziehen (Standard: ja) */
+	include_archived?: boolean | null,
+	sort?: SearchSort | null,
+	limit?: number | null,
+};
+
+export type SearchFilter_Serialize = {
+	/**  Leer oder `null` = alle Typen */
+	item_types: ItemType[] | null,
+	/**  Untergrenze (inklusive) für `item_date`, ISO-8601 UTC */
+	date_from: string | null,
+	/**  Obergrenze (exklusive) für `item_date`, ISO-8601 UTC */
+	date_to: string | null,
+	/**  Archivierte Notizen und erledigte/abgebrochene Aufgaben einbeziehen (Standard: ja) */
+	include_archived: boolean | null,
+	sort: SearchSort | null,
+	limit: number | null,
+};
+
 export type SearchHit = {
 	item_type: ItemType,
 	item_id: string,
 	title: string,
+	/**  Titel mit markierten Treffern (`\u{2}` … `\u{3}`) */
+	title_highlighted: string,
 	/**  Textausschnitt; Treffer sind mit `\u{2}` (Start) und `\u{3}` (Ende) markiert. */
 	snippet: string,
 	rank: number | null,
+	/**
+	 *  Bezugsdatum für Zeitraumfilter und Datumssortierung: Beginn bei Terminen,
+	 *  sonst letzte Änderung.
+	 */
+	item_date: string,
+	is_archived: boolean,
 };
+
+export type SearchSort = 
+/**  bm25-Ranking (Titel 10 · Tags 6 · Inhalt 2,5) */
+"relevance" | 
+/**  Neueste zuerst (siehe `SearchHit::item_date`) */
+"date";
 
 /**  Teil-Update: nur gesetzte Felder werden geschrieben. */
 export type SettingsPatch = SettingsPatch_Serialize | SettingsPatch_Deserialize;
@@ -207,6 +451,36 @@ export type SettingsPatch_Serialize = {
 	theme: ThemePreference | null,
 	locale: Locale | null,
 	week_start: WeekStart | null,
+};
+
+export type Tag = Tag_Serialize | Tag_Deserialize;
+
+export type TagRef = TagRef_Serialize | TagRef_Deserialize;
+
+export type TagRef_Deserialize = {
+	id: string,
+	name: string,
+	color?: string | null,
+};
+
+export type TagRef_Serialize = {
+	id: string,
+	name: string,
+	color: string | null,
+};
+
+export type Tag_Deserialize = {
+	id: string,
+	name: string,
+	color?: string | null,
+	usage_count: number,
+};
+
+export type Tag_Serialize = {
+	id: string,
+	name: string,
+	color: string | null,
+	usage_count: number,
 };
 
 export type TaskFilter = TaskFilter_Serialize | TaskFilter_Deserialize;
@@ -271,6 +545,18 @@ export type TaskSummary_Serialize = {
 	subtasks_total: number,
 	completed_at: string | null,
 	updated_at: string,
+};
+
+export type TaxonomyBundle = TaxonomyBundle_Serialize | TaxonomyBundle_Deserialize;
+
+export type TaxonomyBundle_Deserialize = {
+	categories: Category_Deserialize[],
+	tags: Tag_Deserialize[],
+};
+
+export type TaxonomyBundle_Serialize = {
+	categories: Category_Serialize[],
+	tags: Tag_Serialize[],
 };
 
 export type ThemePreference = "system" | "light" | "dark";
