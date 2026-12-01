@@ -19,7 +19,9 @@
         "height": 780,
         "minWidth": 900,
         "minHeight": 600,
-        "center": true
+        "center": true,
+        "visible": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -48,7 +50,7 @@
         "frame-ancestors": "'none'"
       },
       "freezePrototype": true,
-      "capabilities": ["main-window"]
+      "capabilities": ["main-window", "quick-capture"]
     }
   },
   "bundle": {

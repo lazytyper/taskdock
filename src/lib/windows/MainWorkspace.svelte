@@ -10,8 +10,10 @@
   import Sun from "@lucide/svelte/icons/sun";
   import ReminderBanner from "../components/calendar/ReminderBanner.svelte";
   import UniversalInputBar from "../components/capture/UniversalInputBar.svelte";
+  import TaskRuntime from "../components/tasks/TaskRuntime.svelte";
   import { i18n, m } from "../i18n/index.svelte";
   import GlobalShortcuts from "../keyboard/GlobalShortcuts.svelte";
+  import { settings } from "../stores/settings.svelte";
   import { shell, type ViewId } from "../stores/shell.svelte";
   import ArchiveView from "../views/ArchiveView.svelte";
   import CalendarView from "../views/CalendarView.svelte";
@@ -42,6 +44,8 @@
     { id: "settings", label: m.nav_settings, icon: SettingsIcon, view: SettingsView },
   ];
 
+  const compact = $derived(settings.value.window.mode === "sidebar");
+
   const ActiveView = $derived([...primary, ...secondary].find((item) => item.id === shell.view)?.view ?? TodayView);
 
   /** Alt+1 … Alt+8 springt direkt zu den Bereichen. */
@@ -58,6 +62,8 @@
 
 <svelte:window onkeydown={onKeydown} />
 <GlobalShortcuts />
+
+<TaskRuntime />
 
 {#snippet navButton(item: NavItem, index: number)}
   <li>
@@ -78,6 +84,41 @@
 <ReminderBanner />
 
 {#key i18n.locale}
+  {#if compact}
+    <div class="flex h-full min-w-0 flex-col bg-bg text-fg" data-layout="sidebar">
+      <nav
+        aria-label={m.nav_compact_label()}
+        class="flex items-center gap-0.5 border-b border-border bg-surface px-2 py-1.5"
+      >
+        <span class="mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-bold text-accent-contrast">T</span>
+        <ul class="flex min-w-0 flex-1 items-center justify-between">
+          {#each [...primary, ...secondary] as item, i (item.id)}
+            <li>
+              <button
+                type="button"
+                onclick={() => shell.navigate(item.id)}
+                aria-current={shell.view === item.id ? "page" : undefined}
+                aria-label={item.label()}
+                title={`${item.label()} (Alt+${i + 1})`}
+                class="inline-flex size-8 items-center justify-center rounded-md transition-colors
+                  {shell.view === item.id ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface-muted hover:text-fg'}"
+              >
+                <item.icon size={16} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </nav>
+      <div class="border-b border-border bg-bg px-3 pt-3">
+        <UniversalInputBar />
+      </div>
+      <main class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {#key shell.view}
+          <ActiveView />
+        {/key}
+      </main>
+    </div>
+  {:else}
   <div class="grid h-full grid-cols-[220px_1fr] bg-bg text-fg">
     <nav aria-label={m.nav_label()} class="flex flex-col border-r border-border bg-surface px-3 py-4">
       <div class="mb-5 flex items-center gap-2 px-2.5">
@@ -103,4 +144,5 @@
       </main>
     </div>
   </div>
+  {/if}
 {/key}

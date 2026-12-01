@@ -1,13 +1,16 @@
 import "./app.css";
 import { mount } from "svelte";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "./lib/ipc/client";
 import { settings } from "./lib/stores/settings.svelte";
 import MainWorkspace from "./lib/windows/MainWorkspace.svelte";
+import QuickCapture from "./lib/windows/QuickCapture.svelte";
 
-// Weitere Fenster (`sidebar`, `quick-capture`) werden später anhand ihres
-// Tauri-Window-Labels hier eingehängt.
 settings.init();
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app fehlt in index.html");
 
-export default mount(MainWorkspace, { target });
+const label = isTauri() ? getCurrentWindow().label : "main";
+
+export default mount(label === "quick-capture" ? QuickCapture : MainWorkspace, { target });

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-subtask"
+description = "Enables the update_subtask command without any pre-configured scope."
+commands.allow = ["update_subtask"]
+
+[[permission]]
+identifier = "deny-update-subtask"
+description = "Denies the update_subtask command without any pre-configured scope."
+commands.deny = ["update_subtask"]

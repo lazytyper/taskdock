@@ -9,6 +9,7 @@
   import ViewHeader from "../components/ui/ViewHeader.svelte";
   import { m } from "../i18n/index.svelte";
   import { call, errorMessage } from "../ipc/client";
+import { keymap } from "../keyboard/keymap.svelte";
   import { focus } from "../stores/focus.svelte";
   import { matchesQuickFilter, notesUi as ui, type NoteListMode } from "../stores/notes.svelte";
   import { Resource } from "../stores/resource.svelte";
@@ -101,7 +102,7 @@
     if (event.key === "F2" && !ctrl && !event.altKey && ui.selectedId) {
       event.preventDefault();
       void editor?.focusTitle(true);
-    } else if (ctrl && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+    } else if (keymap.matches(event, "new_entry")) {
       event.preventDefault();
       void createNote();
     } else if (ctrl && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "s") {

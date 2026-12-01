@@ -1,6 +1,8 @@
 //! SQLite-Infrastruktur: ein serialisierter Writer plus kleiner Read-Only-Pool (WAL).
 
+pub mod capture_repo;
 pub mod events_repo;
+pub mod labels;
 pub mod migrator;
 pub mod notes_repo;
 pub mod reminders_repo;

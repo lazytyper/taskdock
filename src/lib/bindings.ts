@@ -9,10 +9,41 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	health: (options?: InvokeOptions) => typedError<HealthInfo, IpcError_Serialize>(__TAURI_INVOKE("health", undefined, options)),
-	getSettings: (options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("get_settings", undefined, options)),
-	updateSettings: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => typedError<AppSettings, IpcError_Serialize>(__TAURI_INVOKE("update_settings", { patch }, options)),
-	parseQuickInput: (raw: string, nowIso: string, options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso }, options)),
+	getSettings: (options?: InvokeOptions) => typedError<AppSettings_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_settings", undefined, options)),
+	updateSettings: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => typedError<AppSettings_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_settings", { patch }, options)),
+	getDesktopStatus: (options?: InvokeOptions) => typedError<DesktopStatus_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_desktop_status", undefined, options)),
+	listMonitors: (options?: InvokeOptions) => typedError<MonitorGeom_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_monitors", undefined, options)),
+	/**
+	 *  Prüft eine geplante Belegung auf Ungültiges, Reserviertes und Doppelbelegungen,
+	 *  ohne etwas zu speichern (Live-Feedback der Einstellungsseite).
+	 */
+	checkShortcuts: (bindings: ShortcutBinding_Deserialize[], options?: InvokeOptions) => typedError<ShortcutIssue_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("check_shortcuts", { bindings }, options)),
+	toggleWindow: (target: WindowRole, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("toggle_window", { target }, options)),
+	hideQuickCapture: (options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("hide_quick_capture", undefined, options)),
+	setQuickCaptureHeight: (height: number | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("set_quick_capture_height", { height }, options)),
+	/**  `None`, wenn sich der Zustand auf diesem System nicht ermitteln lässt. */
+	getAutostart: (options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("get_autostart", undefined, options)),
+	setAutostart: (enabled: boolean, options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("set_autostart", { enabled }, options)),
+	parseQuickInput: (raw: string, nowIso: string, dismissed: DismissedToken[], options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso, dismissed }, options)),
+	submitQuickInput: (commit: QuickCaptureCommit_Deserialize, options?: InvokeOptions) => typedError<CreatedItemRef, IpcError_Serialize>(__TAURI_INVOKE("submit_quick_input", { commit }, options)),
+	getTaskInputLine: (id: string, timezone: string, options?: InvokeOptions) => typedError<string, IpcError_Serialize>(__TAURI_INVOKE("get_task_input_line", { id, timezone }, options)),
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
+	getTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_task", { id }, options)),
+	createTask: (input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_task", { input }, options)),
+	updateTask: (id: string, input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_task", { id, input }, options)),
+	completeTask: (id: string, options?: InvokeOptions) => typedError<CompleteTaskResult_Serialize, IpcError_Serialize>(__TAURI_INVOKE("complete_task", { id }, options)),
+	reopenTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("reopen_task", { id }, options)),
+	archiveTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("archive_task", { id }, options)),
+	deleteTask: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_task", { id }, options)),
+	duplicateTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("duplicate_task", { id }, options)),
+	setTaskPinned: (id: string, pinned: boolean, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_task_pinned", { id, pinned }, options)),
+	reorderTask: (id: string, prevId: string | null, nextId: string | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("reorder_task", { id, prevId, nextId }, options)),
+	addSubtask: (taskId: string, title: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("add_subtask", { taskId, title }, options)),
+	updateSubtask: (subtaskId: string, title: string | null, isDone: boolean | null, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_subtask", { subtaskId, title, isDone }, options)),
+	deleteSubtask: (subtaskId: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("delete_subtask", { subtaskId }, options)),
+	getUndoState: (options?: InvokeOptions) => typedError<UndoState_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_undo_state", undefined, options)),
+	undoLastChange: (options?: InvokeOptions) => typedError<UndoOutcome_Serialize | null, IpcError_Serialize>(__TAURI_INVOKE("undo_last_change", undefined, options)),
+	redoLastChange: (options?: InvokeOptions) => typedError<UndoOutcome_Serialize | null, IpcError_Serialize>(__TAURI_INVOKE("redo_last_change", undefined, options)),
 	listEventsInRange: (rangeStart: string, rangeEnd: string, options?: InvokeOptions) => typedError<EventSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_events_in_range", { rangeStart, rangeEnd }, options)),
 	getEvent: (id: string, options?: InvokeOptions) => typedError<EventDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_event", { id }, options)),
 	createEvent: (input: UpsertEventInput_Deserialize, options?: InvokeOptions) => typedError<EventDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_event", { input }, options)),
@@ -53,14 +84,35 @@ export const commands = {
 /** Events */
 export const events = {
 	domainChanged: makeEvent<DomainChanged, DomainChanged>("domain:changed"),
+	quickCaptureOpened: makeEvent<QuickCaptureOpened, QuickCaptureOpened>("quick-capture:opened"),
 	reminderTriggered: makeEvent<ReminderTriggered_Serialize, ReminderTriggered_Deserialize>("reminder:triggered"),
 };
 
 /* Types */
-export type AppSettings = {
+export type AnchorMode = 
+/**  Nächster Termin ab dem alten Fälligkeitsdatum. */
+"schedule" | 
+/**  Nächster Termin ab dem Erledigungszeitpunkt. */
+"completion";
+
+export type AppSettings = AppSettings_Serialize | AppSettings_Deserialize;
+
+export type AppSettings_Deserialize = {
 	theme: ThemePreference,
 	locale: Locale,
 	week_start: WeekStart,
+	window: WindowSettings_Deserialize,
+	/**  Immer vollständig: genau ein Eintrag je Aktion. */
+	shortcuts: ShortcutBinding_Deserialize[],
+};
+
+export type AppSettings_Serialize = {
+	theme: ThemePreference,
+	locale: Locale,
+	week_start: WeekStart,
+	window: WindowSettings_Serialize,
+	/**  Immer vollständig: genau ein Eintrag je Aktion. */
+	shortcuts: ShortcutBinding_Serialize[],
 };
 
 export type Category = Category_Serialize | Category_Deserialize;
@@ -80,6 +132,12 @@ export type CategoryInput_Serialize = {
 	id: string | null,
 	name: string,
 	color: string | null,
+};
+
+export type CategoryRef = {
+	id: string,
+	name: string,
+	color: string,
 };
 
 export type Category_Deserialize = {
@@ -103,6 +161,72 @@ export type Category_Serialize = {
 	/**  Anzahl zugeordneter Aufgaben, Termine und Notizen */
 	usage_count: number,
 };
+
+export type CompleteTaskResult = CompleteTaskResult_Serialize | CompleteTaskResult_Deserialize;
+
+export type CompleteTaskResult_Deserialize = {
+	task: TaskDetail_Deserialize,
+	/**  Neu angelegte Folgeinstanz bei wiederkehrenden Aufgaben. */
+	next_task?: TaskDetail_Deserialize | null,
+};
+
+export type CompleteTaskResult_Serialize = {
+	task: TaskDetail_Serialize,
+	/**  Neu angelegte Folgeinstanz bei wiederkehrenden Aufgaben. */
+	next_task: TaskDetail_Serialize | null,
+};
+
+export type CreatedItemRef = {
+	item_type: ItemType,
+	id: string,
+	title: string,
+};
+
+export type DesktopCapabilities = {
+	display_server: DisplayServer,
+	os: string,
+	/**  Darf die App Fenster selbst auf Bildschirmkoordinaten setzen und lesen? */
+	window_positioning: boolean,
+	always_on_top: FeatureSupport,
+	global_shortcuts: FeatureSupport,
+	/**  Mauszeiger-Abfrage für „am Bildschirmrand einblenden“. */
+	edge_reveal: boolean,
+	/**  Muss der Nutzer Tastenkürzel im Desktop selbst auf CLI-Befehle legen? */
+	needs_cli_shortcut_fallback: boolean,
+	hints: DesktopHint[],
+};
+
+/**  Hinweis-Codes; die Texte stehen in den i18n-Messages der UI. */
+export type DesktopHint = "wayland_no_positioning" | "wayland_no_global_shortcuts" | "wayland_always_on_top_limited" | "wayland_no_edge_reveal" | "xwayland_global_shortcuts_limited" | "unknown_session";
+
+export type DesktopStatus = DesktopStatus_Serialize | DesktopStatus_Deserialize;
+
+export type DesktopStatus_Deserialize = {
+	capabilities: DesktopCapabilities,
+	tray: TrayState,
+	shortcuts: ShortcutRegistration_Deserialize[],
+};
+
+export type DesktopStatus_Serialize = {
+	capabilities: DesktopCapabilities,
+	tray: TrayState,
+	shortcuts: ShortcutRegistration_Serialize[],
+};
+
+/**
+ *  Vom Nutzer abgewähltes Chip. Identifiziert über Art und Text (nicht über die
+ *  Position), damit die Abwahl beim Weitertippen stabil bleibt.
+ */
+export type DismissedToken = {
+	kind: TokenKind,
+	text: string,
+};
+
+export type DisplayServer = "x11" | "wayland" | 
+/**  Wayland-Sitzung, in der die App per `GDK_BACKEND=x11` als X11-Client läuft. */
+"xwayland" | "windows" | "macos" | "unknown";
+
+export type DockSide = "left" | "right";
 
 /**
  *  Invalidierungs-Signal nach erfolgreichen Schreiboperationen; Fenster laden
@@ -225,6 +349,14 @@ export type EventSummary_Serialize = {
 	tags: TagRef_Serialize[],
 };
 
+export type FeatureSupport = 
+/**  Funktioniert wie beschrieben. */
+"supported" | 
+/**  Je nach Compositor/Fenstermanager; wird versucht, aber nicht garantiert. */
+"limited" | 
+/**  Wird nicht versucht (technisch nicht möglich oder wirkungslos). */
+"unsupported";
+
 export type HealthInfo = {
 	app_version: string,
 	schema_version: number,
@@ -286,6 +418,30 @@ export type LinkedItem_Serialize = {
 };
 
 export type Locale = "de" | "en";
+
+export type MonitorGeom = MonitorGeom_Serialize | MonitorGeom_Deserialize;
+
+export type MonitorGeom_Deserialize = {
+	id: string,
+	name?: string | null,
+	/**  Gesamte Monitorfläche. */
+	rect: Rect,
+	/**  Nutzbare Fläche ohne Panels/Docks (Fallback: `rect`). */
+	work_area: Rect,
+	scale_factor: number | null,
+	primary: boolean,
+};
+
+export type MonitorGeom_Serialize = {
+	id: string,
+	name: string | null,
+	/**  Gesamte Monitorfläche. */
+	rect: Rect,
+	/**  Nutzbare Fläche ohne Panels/Docks (Fallback: `rect`). */
+	work_area: Rect,
+	scale_factor: number | null,
+	primary: boolean,
+};
 
 export type NoteCreateInput = NoteCreateInput_Serialize | NoteCreateInput_Deserialize;
 
@@ -463,6 +619,7 @@ export type ParsedCapturePreview_Deserialize = {
 	start_time?: string | null,
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time?: string | null,
+	recurrence?: RecurrenceSpec_Deserialize | null,
 	tokens: ParsedToken[],
 };
 
@@ -481,6 +638,7 @@ export type ParsedCapturePreview_Serialize = {
 	start_time: string | null,
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time: string | null,
+	recurrence: RecurrenceSpec_Serialize | null,
 	tokens: ParsedToken[],
 };
 
@@ -491,6 +649,126 @@ export type ParsedToken = {
 	end: number,
 	text: string,
 };
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit = QuickCaptureCommit_Serialize | QuickCaptureCommit_Deserialize;
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit_Deserialize = {
+	raw: string,
+	/**  Lokaler Zeitpunkt (RFC 3339 mit Offset), Bezug für „morgen“ & Co. */
+	now_iso: string,
+	/**  IANA-Zeitzone, z. B. `Europe/Berlin`. */
+	timezone: string,
+	dismissed: DismissedToken[],
+	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
+	target_id?: string | null,
+};
+
+/**  Payload für `submit_quick_input`. */
+export type QuickCaptureCommit_Serialize = {
+	raw: string,
+	/**  Lokaler Zeitpunkt (RFC 3339 mit Offset), Bezug für „morgen“ & Co. */
+	now_iso: string,
+	/**  IANA-Zeitzone, z. B. `Europe/Berlin`. */
+	timezone: string,
+	dismissed: DismissedToken[],
+	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
+	target_id: string | null,
+};
+
+/**  Wird an das vorgewärmte Quick-Capture-Fenster gesendet, sobald es eingeblendet wird. */
+export type QuickCaptureOpened = Record<string, never>;
+
+export type Rect = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
+export type RecurrenceDto = RecurrenceDto_Serialize | RecurrenceDto_Deserialize;
+
+export type RecurrenceDto_Deserialize = {
+	id: string,
+	spec: RecurrenceSpec_Deserialize,
+	rrule_text: string,
+	anchor_mode: AnchorMode,
+	timezone: string,
+	ends_at?: string | null,
+	max_occurrences?: number | null,
+	occurrence_count: number,
+};
+
+export type RecurrenceDto_Serialize = {
+	id: string,
+	spec: RecurrenceSpec_Serialize,
+	rrule_text: string,
+	anchor_mode: AnchorMode,
+	timezone: string,
+	ends_at: string | null,
+	max_occurrences: number | null,
+	occurrence_count: number,
+};
+
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput = RecurrenceInput_Serialize | RecurrenceInput_Deserialize;
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput_Deserialize = {
+	spec: RecurrenceSpec_Deserialize,
+	anchor_mode: AnchorMode,
+	ends_at?: string | null,
+	max_occurrences?: number | null,
+};
+
+/**  Wiederholungsregel einer Aufgabe in Eingaben. */
+export type RecurrenceInput_Serialize = {
+	spec: RecurrenceSpec_Serialize,
+	anchor_mode: AnchorMode,
+	ends_at: string | null,
+	max_occurrences: number | null,
+};
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec = RecurrenceSpec_Serialize | RecurrenceSpec_Deserialize;
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec_Deserialize = {
+	frequency: RecurrenceFrequency,
+	interval: number,
+	/**  Wochentage als `MO`…`SU` (nur sinnvoll für `weekly`). */
+	by_weekday: string[],
+	/**  Tag im Monat (1…31) oder -1 für den letzten Tag (nur `monthly`). */
+	by_monthday?: number | null,
+};
+
+/**
+ *  Kern einer Wiederholung (ohne Serienende und Zeitzone); wird vom Parser und
+ *  von den Eingabe-DTOs gemeinsam genutzt.
+ */
+export type RecurrenceSpec_Serialize = {
+	frequency: RecurrenceFrequency,
+	interval: number,
+	/**  Wochentage als `MO`…`SU` (nur sinnvoll für `weekly`). */
+	by_weekday: string[],
+	/**  Tag im Monat (1…31) oder -1 für den letzten Tag (nur `monthly`). */
+	by_monthday: number | null,
+};
+
+export type RegistrationState = "registered" | 
+/**  Registrierung abgelehnt, z. B. weil ein anderes Programm das Kürzel belegt. */
+"failed" | 
+/**  Auf dieser Sitzung nicht möglich (Wayland); Fallback: CLI-Befehl. */
+"unsupported" | "disabled";
 
 export type ReminderDto = ReminderDto_Serialize | ReminderDto_Deserialize;
 
@@ -601,6 +879,8 @@ export type SettingsPatch_Deserialize = {
 	theme?: ThemePreference | null,
 	locale?: Locale | null,
 	week_start?: WeekStart | null,
+	window?: WindowSettings_Deserialize | null,
+	shortcuts?: ShortcutBinding_Deserialize[] | null,
 };
 
 /**  Teil-Update: nur gesetzte Felder werden geschrieben. */
@@ -608,6 +888,87 @@ export type SettingsPatch_Serialize = {
 	theme: ThemePreference | null,
 	locale: Locale | null,
 	week_start: WeekStart | null,
+	window: WindowSettings_Serialize | null,
+	shortcuts: ShortcutBinding_Serialize[] | null,
+};
+
+export type ShortcutAction = 
+/**  Hauptfenster/Sidebar ein- bzw. ausblenden (global). */
+"toggle_window" | 
+/**  Schnelleingabe-Fenster öffnen (global). */
+"quick_capture" | "focus_search" | "focus_capture" | "new_entry" | "goto_today" | "goto_tasks" | "goto_calendar" | "goto_notes";
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding = ShortcutBinding_Serialize | ShortcutBinding_Deserialize;
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding_Deserialize = {
+	action: ShortcutAction,
+	accelerator?: string | null,
+};
+
+/**  Eine Belegung; `accelerator: None` bedeutet „deaktiviert“. */
+export type ShortcutBinding_Serialize = {
+	action: ShortcutAction,
+	accelerator: string | null,
+};
+
+export type ShortcutIssue = ShortcutIssue_Serialize | ShortcutIssue_Deserialize;
+
+export type ShortcutIssueKind = 
+/**  Nicht lesbar oder unbekannte Taste. */
+"invalid" | 
+/**  Globale/Fenster-Kürzel brauchen Strg, Alt oder Super (oder eine F-Taste). */
+"needs_modifier" | 
+/**  Vom System oder von Standard-Bearbeitung (Kopieren, Rückgängig …) belegt. */
+"reserved" | 
+/**  Gleiche Taste wie eine andere Aktion (`other`). */
+"duplicate";
+
+export type ShortcutIssue_Deserialize = {
+	action: ShortcutAction,
+	kind: ShortcutIssueKind,
+	other?: ShortcutAction | null,
+};
+
+export type ShortcutIssue_Serialize = {
+	action: ShortcutAction,
+	kind: ShortcutIssueKind,
+	other: ShortcutAction | null,
+};
+
+export type ShortcutRegistration = ShortcutRegistration_Serialize | ShortcutRegistration_Deserialize;
+
+export type ShortcutRegistration_Deserialize = {
+	action: ShortcutAction,
+	state: RegistrationState,
+	error?: string | null,
+};
+
+export type ShortcutRegistration_Serialize = {
+	action: ShortcutAction,
+	state: RegistrationState,
+	error: string | null,
+};
+
+export type SubtaskDto = SubtaskDto_Serialize | SubtaskDto_Deserialize;
+
+export type SubtaskDto_Deserialize = {
+	id: string,
+	task_id: string,
+	title: string,
+	is_done: boolean,
+	sort_order: number | null,
+	completed_at?: string | null,
+};
+
+export type SubtaskDto_Serialize = {
+	id: string,
+	task_id: string,
+	title: string,
+	is_done: boolean,
+	sort_order: number | null,
+	completed_at: string | null,
 };
 
 export type Tag = Tag_Serialize | Tag_Deserialize;
@@ -640,6 +1001,54 @@ export type Tag_Serialize = {
 	usage_count: number,
 };
 
+export type TaskDetail = TaskDetail_Serialize | TaskDetail_Deserialize;
+
+export type TaskDetail_Deserialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	status: TaskStatus,
+	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
+	priority: number,
+	category?: CategoryRef | null,
+	scheduled_date?: string | null,
+	due_at?: string | null,
+	due_is_all_day: boolean,
+	estimated_minutes?: number | null,
+	pinned: boolean,
+	sort_order: number | null,
+	completed_at?: string | null,
+	created_at: string,
+	updated_at: string,
+	tags: TagRef_Deserialize[],
+	subtasks: SubtaskDto_Deserialize[],
+	reminders: TaskReminderDto_Deserialize[],
+	recurrence?: RecurrenceDto_Deserialize | null,
+};
+
+export type TaskDetail_Serialize = {
+	id: string,
+	title: string,
+	description_md: string,
+	status: TaskStatus,
+	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
+	priority: number,
+	category: CategoryRef | null,
+	scheduled_date: string | null,
+	due_at: string | null,
+	due_is_all_day: boolean,
+	estimated_minutes: number | null,
+	pinned: boolean,
+	sort_order: number | null,
+	completed_at: string | null,
+	created_at: string,
+	updated_at: string,
+	tags: TagRef_Serialize[],
+	subtasks: SubtaskDto_Serialize[],
+	reminders: TaskReminderDto_Serialize[],
+	recurrence: RecurrenceDto_Serialize | null,
+};
+
 export type TaskFilter = TaskFilter_Serialize | TaskFilter_Deserialize;
 
 export type TaskFilter_Deserialize = {
@@ -648,6 +1057,10 @@ export type TaskFilter_Deserialize = {
 	scheduled_until?: string | null,
 	due_before?: string | null,
 	limit?: number | null,
+	sort?: TaskSort | null,
+	category_id?: string | null,
+	/**  Tag-Name (ohne `#`, Groß-/Kleinschreibung egal). */
+	tag?: string | null,
 };
 
 export type TaskFilter_Serialize = {
@@ -656,6 +1069,28 @@ export type TaskFilter_Serialize = {
 	scheduled_until: string | null,
 	due_before: string | null,
 	limit: number | null,
+	sort: TaskSort | null,
+	category_id: string | null,
+	/**  Tag-Name (ohne `#`, Groß-/Kleinschreibung egal). */
+	tag: string | null,
+};
+
+export type TaskReminderDto = TaskReminderDto_Serialize | TaskReminderDto_Deserialize;
+
+export type TaskReminderDto_Deserialize = {
+	id: string,
+	trigger_at: string,
+	/**  Negativ = Minuten vor der Fälligkeit (z. B. `-15`); `None` bei festem Zeitpunkt. */
+	offset_minutes?: number | null,
+	status: string,
+};
+
+export type TaskReminderDto_Serialize = {
+	id: string,
+	trigger_at: string,
+	/**  Negativ = Minuten vor der Fälligkeit (z. B. `-15`); `None` bei festem Zeitpunkt. */
+	offset_minutes: number | null,
+	status: string,
 };
 
 export type TaskScope = 
@@ -663,6 +1098,12 @@ export type TaskScope =
 "open" | 
 /**  `done` und `canceled` */
 "closed" | "all";
+
+export type TaskSort = 
+/**  Angeheftet, Priorität, Fälligkeit, manuelle Reihenfolge. */
+"smart" | 
+/**  Angeheftet, dann ausschließlich die per Drag-and-drop gesetzte Reihenfolge. */
+"manual";
 
 export type TaskStatus = "open" | "in_progress" | "done" | "canceled";
 
@@ -675,11 +1116,15 @@ export type TaskSummary_Deserialize = {
 	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
 	priority: number,
 	category_id?: string | null,
+	category?: CategoryRef | null,
+	tags: TagRef_Deserialize[],
 	scheduled_date?: string | null,
 	due_at?: string | null,
 	due_is_all_day: boolean,
 	pinned: boolean,
+	sort_order: number | null,
 	is_recurring: boolean,
+	has_description: boolean,
 	subtasks_done: number,
 	subtasks_total: number,
 	completed_at?: string | null,
@@ -693,11 +1138,15 @@ export type TaskSummary_Serialize = {
 	/**  0 = keine, 1 = niedrig, 2 = mittel, 3 = hoch */
 	priority: number,
 	category_id: string | null,
+	category: CategoryRef | null,
+	tags: TagRef_Serialize[],
 	scheduled_date: string | null,
 	due_at: string | null,
 	due_is_all_day: boolean,
 	pinned: boolean,
+	sort_order: number | null,
 	is_recurring: boolean,
+	has_description: boolean,
 	subtasks_done: number,
 	subtasks_total: number,
 	completed_at: string | null,
@@ -718,7 +1167,41 @@ export type TaxonomyBundle_Serialize = {
 
 export type ThemePreference = "system" | "light" | "dark";
 
-export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range";
+export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range" | "recurrence";
+
+export type TrayState = "active" | 
+/**  Kein Tray-Host (z. B. GNOME ohne AppIndicator-Erweiterung) oder Erstellung fehlgeschlagen. */
+"unavailable";
+
+export type UndoOutcome = UndoOutcome_Serialize | UndoOutcome_Deserialize;
+
+export type UndoOutcome_Deserialize = {
+	label: string,
+	task_ids: string[],
+	state: UndoState_Deserialize,
+};
+
+export type UndoOutcome_Serialize = {
+	label: string,
+	task_ids: string[],
+	state: UndoState_Serialize,
+};
+
+export type UndoState = UndoState_Serialize | UndoState_Deserialize;
+
+export type UndoState_Deserialize = {
+	can_undo: boolean,
+	can_redo: boolean,
+	undo_label?: string | null,
+	redo_label?: string | null,
+};
+
+export type UndoState_Serialize = {
+	can_undo: boolean,
+	can_redo: boolean,
+	undo_label: string | null,
+	redo_label: string | null,
+};
 
 export type UpsertEventInput = UpsertEventInput_Serialize | UpsertEventInput_Deserialize;
 
@@ -778,7 +1261,115 @@ export type UpsertEventInput_Serialize = {
 	tags: string[] | null,
 };
 
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput = UpsertTaskInput_Serialize | UpsertTaskInput_Deserialize;
+
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput_Deserialize = {
+	title: string,
+	description_md?: string | null,
+	/**  0…3 */
+	priority?: number | null,
+	/**  Kategorie über Name (wird bei Bedarf angelegt). */
+	category_name?: string | null,
+	/**  Tag-Namen (werden bei Bedarf angelegt). */
+	tags: string[],
+	/**  Geplanter lokaler Kalendertag `YYYY-MM-DD`. */
+	scheduled_date?: string | null,
+	/**  Lokale Uhrzeit `HH:MM` der Fälligkeit; erfordert `scheduled_date`. */
+	due_time?: string | null,
+	estimated_minutes?: number | null,
+	pinned: boolean,
+	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	reminder_offsets: number[],
+	recurrence?: RecurrenceInput_Deserialize | null,
+	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
+	timezone?: string | null,
+};
+
+/**
+ *  Vollständiger Zustand der bearbeitbaren Felder: `None` bzw. leere Listen bedeuten
+ *  „nicht gesetzt“ und entfernen den bisherigen Wert.
+ */
+export type UpsertTaskInput_Serialize = {
+	title: string,
+	description_md: string | null,
+	/**  0…3 */
+	priority: number | null,
+	/**  Kategorie über Name (wird bei Bedarf angelegt). */
+	category_name: string | null,
+	/**  Tag-Namen (werden bei Bedarf angelegt). */
+	tags: string[],
+	/**  Geplanter lokaler Kalendertag `YYYY-MM-DD`. */
+	scheduled_date: string | null,
+	/**  Lokale Uhrzeit `HH:MM` der Fälligkeit; erfordert `scheduled_date`. */
+	due_time: string | null,
+	estimated_minutes: number | null,
+	pinned: boolean,
+	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	reminder_offsets: number[],
+	recurrence: RecurrenceInput_Serialize | null,
+	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
+	timezone: string | null,
+};
+
 export type WeekStart = "monday" | "sunday";
+
+export type WindowMode = "normal" | "sidebar";
+
+export type WindowRole = "main" | "quick_capture";
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings = WindowSettings_Serialize | WindowSettings_Deserialize;
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings_Deserialize = {
+	mode?: WindowMode,
+	side?: DockSide,
+	/**  Breite der Sidebar in logischen Pixeln (`280..=440`). */
+	sidebar_width?: number,
+	always_on_top?: boolean,
+	/**  Sidebar beim Verlust des Fokus automatisch ausblenden. */
+	auto_hide?: boolean,
+	/**  Ausgeblendete Sidebar erscheint, wenn der Mauszeiger den Bildschirmrand berührt. */
+	edge_reveal?: boolean,
+	/**  Bevorzugter Monitor (`MonitorInfo::id`); `None` = Monitor, auf dem das Fenster liegt. */
+	monitor?: string | null,
+	/**  Schließen versteckt das Fenster im Tray statt die App zu beenden. */
+	close_to_tray?: boolean,
+};
+
+/**
+ *  Nutzereinstellungen für das Hauptfenster. Wirkung je Plattform siehe
+ *  [`super::capabilities::DesktopCapabilities`].
+ */
+export type WindowSettings_Serialize = {
+	mode: WindowMode,
+	side: DockSide,
+	/**  Breite der Sidebar in logischen Pixeln (`280..=440`). */
+	sidebar_width: number,
+	always_on_top: boolean,
+	/**  Sidebar beim Verlust des Fokus automatisch ausblenden. */
+	auto_hide: boolean,
+	/**  Ausgeblendete Sidebar erscheint, wenn der Mauszeiger den Bildschirmrand berührt. */
+	edge_reveal: boolean,
+	/**  Bevorzugter Monitor (`MonitorInfo::id`); `None` = Monitor, auf dem das Fenster liegt. */
+	monitor: string | null,
+	/**  Schließen versteckt das Fenster im Tray statt die App zu beenden. */
+	close_to_tray: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

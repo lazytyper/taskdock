@@ -38,3 +38,8 @@ impl DomainChanged {
 pub struct ReminderTriggered {
     pub reminder: ReminderDto,
 }
+
+/// Wird an das vorgewärmte Quick-Capture-Fenster gesendet, sobald es eingeblendet wird.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "quick-capture:opened")]
+pub struct QuickCaptureOpened {}

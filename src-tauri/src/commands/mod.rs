@@ -2,6 +2,7 @@
 //! mappen `CoreError` → `IpcError`.
 
 mod capture_cmds;
+mod desktop_cmds;
 mod event_cmds;
 mod note_cmds;
 mod reminder_cmds;
@@ -13,7 +14,7 @@ mod taxonomy_cmds;
 use tauri_specta::{collect_commands, collect_events, Builder, ErrorHandlingMode};
 
 use crate::error::IpcError;
-use crate::events::{DomainChanged, ReminderTriggered};
+use crate::events::{DomainChanged, QuickCaptureOpened, ReminderTriggered};
 
 pub type CmdResult<T> = Result<T, IpcError>;
 
@@ -28,8 +29,34 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             system_cmds::health,
             system_cmds::get_settings,
             system_cmds::update_settings,
+            desktop_cmds::get_desktop_status,
+            desktop_cmds::list_monitors,
+            desktop_cmds::check_shortcuts,
+            desktop_cmds::toggle_window,
+            desktop_cmds::hide_quick_capture,
+            desktop_cmds::set_quick_capture_height,
+            desktop_cmds::get_autostart,
+            desktop_cmds::set_autostart,
             capture_cmds::parse_quick_input,
+            capture_cmds::submit_quick_input,
+            capture_cmds::get_task_input_line,
             task_cmds::list_tasks,
+            task_cmds::get_task,
+            task_cmds::create_task,
+            task_cmds::update_task,
+            task_cmds::complete_task,
+            task_cmds::reopen_task,
+            task_cmds::archive_task,
+            task_cmds::delete_task,
+            task_cmds::duplicate_task,
+            task_cmds::set_task_pinned,
+            task_cmds::reorder_task,
+            task_cmds::add_subtask,
+            task_cmds::update_subtask,
+            task_cmds::delete_subtask,
+            task_cmds::get_undo_state,
+            task_cmds::undo_last_change,
+            task_cmds::redo_last_change,
             event_cmds::list_events_in_range,
             event_cmds::get_event,
             event_cmds::create_event,
@@ -56,7 +83,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             taxonomy_cmds::upsert_category,
             search_cmds::search_global,
         ])
-        .events(collect_events![DomainChanged, ReminderTriggered])
+        .events(collect_events![
+            DomainChanged,
+            QuickCaptureOpened,
+            ReminderTriggered
+        ])
 }
 
 #[cfg(test)]

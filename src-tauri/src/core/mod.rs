@@ -2,18 +2,25 @@
 
 #[cfg(test)]
 mod calendar_tests;
+pub mod desktop;
 pub mod events_service;
 pub mod ics;
 pub mod ics_service;
 pub mod models;
 pub mod nlp;
 mod notes_service;
+pub mod quick_capture;
 pub mod recurrence_engine;
 pub mod reminders_service;
 pub mod settings;
+pub mod task_models;
+pub mod task_recurrence;
+pub mod task_undo;
+pub mod tasks_service;
 mod taxonomy_service;
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use chrono::DateTime;
 
@@ -24,10 +31,12 @@ use nlp::ParsedCapturePreview;
 use settings::{AppSettings, SettingsPatch};
 
 const MAX_SEARCH_RESULTS: u32 = 50;
+const KEY_WINDOW_STATE: &str = "window_state";
 
 pub struct AppCore {
     db: DbManager,
     reminders: reminders_service::ReminderState,
+    undo: Mutex<task_undo::UndoStack>,
 }
 
 impl AppCore {
@@ -35,7 +44,14 @@ impl AppCore {
         Ok(Self {
             db: DbManager::open_in_dir(data_dir)?,
             reminders: reminders_service::ReminderState::new(),
+            undo: Mutex::new(task_undo::UndoStack::default()),
         })
+    }
+
+    fn undo_stack(&self) -> MutexGuard<'_, task_undo::UndoStack> {
+        self.undo
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn health(&self) -> CoreResult<HealthInfo> {
@@ -61,10 +77,34 @@ impl AppCore {
     }
 
     pub fn update_settings(&self, patch: &SettingsPatch) -> CoreResult<AppSettings> {
+        if let Some(bindings) = &patch.shortcuts {
+            if let Some(first) = desktop::shortcuts::validate(bindings).first() {
+                return Err(CoreError::validation("shortcuts", first.to_string()));
+            }
+        }
         self.db.write(|tx| {
             db::settings_repo::apply_patch(tx, patch)?;
             db::settings_repo::load(tx)
         })
+    }
+
+    /// Zuletzt gemerkter Fensterzustand (Position/Größe des normalen Fensters).
+    pub fn get_window_state(&self) -> CoreResult<desktop::window_settings::WindowState> {
+        let json = self
+            .db
+            .read(|c| db::settings_repo::load_json(c, KEY_WINDOW_STATE))?;
+        Ok(json
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn save_window_state(
+        &self,
+        state: &desktop::window_settings::WindowState,
+    ) -> CoreResult<()> {
+        let json = serde_json::to_string(state)?;
+        self.db
+            .write(|tx| db::settings_repo::store_json(tx, KEY_WINDOW_STATE, &json))
     }
 
     pub fn list_tasks(&self, filter: &TaskFilter) -> CoreResult<Vec<TaskSummary>> {
@@ -102,11 +142,21 @@ impl AppCore {
 
     /// `now_iso` ist ein RFC-3339-Zeitstempel mit lokalem Offset; dessen Kalendertag
     /// dient als Bezug für relative Angaben wie „morgen“.
-    pub fn parse_quick_input(&self, raw: &str, now_iso: &str) -> CoreResult<ParsedCapturePreview> {
-        let now = DateTime::parse_from_rfc3339(now_iso)
-            .map_err(|e| CoreError::validation("now_iso", e.to_string()))?;
-        Ok(nlp::parse(raw, now.date_naive()))
+    pub fn parse_quick_input(
+        &self,
+        raw: &str,
+        now_iso: &str,
+        dismissed: &[nlp::DismissedToken],
+    ) -> CoreResult<ParsedCapturePreview> {
+        let now = parse_local_now(now_iso)?;
+        Ok(nlp::parse_with(raw, now, dismissed))
     }
+}
+
+fn parse_local_now(now_iso: &str) -> CoreResult<chrono::NaiveDateTime> {
+    DateTime::parse_from_rfc3339(now_iso)
+        .map(|now| now.naive_local())
+        .map_err(|e| CoreError::validation("now_iso", e.to_string()))
 }
 
 fn validate_date(field: &str, value: &str) -> CoreResult<()> {
@@ -150,6 +200,32 @@ mod tests {
         assert_eq!(updated.locale, settings::Locale::En);
         assert_eq!(core.get_settings().unwrap(), updated);
 
+        let bad = SettingsPatch {
+            shortcuts: Some(vec![
+                desktop::shortcuts::ShortcutBinding {
+                    action: desktop::shortcuts::ShortcutAction::ToggleWindow,
+                    accelerator: Some("Ctrl+K".into()),
+                },
+                desktop::shortcuts::ShortcutBinding {
+                    action: desktop::shortcuts::ShortcutAction::FocusCapture,
+                    accelerator: Some("Ctrl+K".into()),
+                },
+            ]),
+            ..Default::default()
+        };
+        assert!(matches!(
+            core.update_settings(&bad),
+            Err(CoreError::Validation { .. })
+        ));
+
+        let state = desktop::window_settings::WindowState {
+            normal: Some(desktop::geometry::Rect::new(10, 20, 1200, 780)),
+            normal_maximized: false,
+        };
+        assert_eq!(core.get_window_state().unwrap(), Default::default());
+        core.save_window_state(&state).unwrap();
+        assert_eq!(core.get_window_state().unwrap(), state);
+
         assert!(core.list_tasks(&TaskFilter::default()).unwrap().is_empty());
         assert!(core
             .list_events_in_range("2026-01-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z")
@@ -159,9 +235,9 @@ mod tests {
             core.list_events_in_range("2026-01-01", "2026-02-01T00:00:00Z"),
             Err(CoreError::Validation { .. })
         ));
-        assert!(core.parse_quick_input("x", "kein datum").is_err());
+        assert!(core.parse_quick_input("x", "kein datum", &[]).is_err());
         let preview = core
-            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00")
+            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00", &[])
             .unwrap();
         assert_eq!(preview.date.as_deref(), Some("2027-01-01"));
     }

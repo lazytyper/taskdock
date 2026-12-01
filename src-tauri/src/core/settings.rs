@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::desktop::shortcuts::{self, ShortcutBinding};
+use super::desktop::window_settings::WindowSettings;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemePreference {
@@ -28,11 +31,26 @@ pub enum WeekStart {
     Sunday,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct AppSettings {
     pub theme: ThemePreference,
     pub locale: Locale,
     pub week_start: WeekStart,
+    pub window: WindowSettings,
+    /// Immer vollständig: genau ein Eintrag je Aktion.
+    pub shortcuts: Vec<ShortcutBinding>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemePreference::default(),
+            locale: Locale::default(),
+            week_start: WeekStart::default(),
+            window: WindowSettings::default(),
+            shortcuts: shortcuts::default_bindings(),
+        }
+    }
 }
 
 /// Teil-Update: nur gesetzte Felder werden geschrieben.
@@ -41,8 +59,12 @@ pub struct SettingsPatch {
     pub theme: Option<ThemePreference>,
     pub locale: Option<Locale>,
     pub week_start: Option<WeekStart>,
+    pub window: Option<WindowSettings>,
+    pub shortcuts: Option<Vec<ShortcutBinding>>,
 }
 
+pub const KEY_WINDOW: &str = "window";
+pub const KEY_SHORTCUTS: &str = "shortcuts";
 pub const KEY_THEME: &str = "theme";
 pub const KEY_LOCALE: &str = "locale";
 pub const KEY_WEEK_START: &str = "week_start";
@@ -63,6 +85,12 @@ impl AppSettings {
                     .is_ok(),
                 KEY_WEEK_START => serde_json::from_str(json)
                     .map(|v| settings.week_start = v)
+                    .is_ok(),
+                KEY_WINDOW => serde_json::from_str::<WindowSettings>(json)
+                    .map(|v| settings.window = v.sanitized())
+                    .is_ok(),
+                KEY_SHORTCUTS => serde_json::from_str::<Vec<ShortcutBinding>>(json)
+                    .map(|v| settings.shortcuts = shortcuts::normalize_lenient(&v))
                     .is_ok(),
                 _ => true,
             };
@@ -86,6 +114,15 @@ impl SettingsPatch {
         if let Some(v) = self.week_start {
             pairs.push((KEY_WEEK_START, serde_json::to_string(&v)?));
         }
+        if let Some(v) = &self.window {
+            pairs.push((KEY_WINDOW, serde_json::to_string(&v.clone().sanitized())?));
+        }
+        if let Some(v) = &self.shortcuts {
+            pairs.push((
+                KEY_SHORTCUTS,
+                serde_json::to_string(&shortcuts::normalize_lenient(v))?,
+            ));
+        }
         Ok(pairs)
     }
 }
@@ -103,5 +140,28 @@ mod tests {
         ]);
         assert_eq!(s.theme, ThemePreference::Dark);
         assert_eq!(s.locale, Locale::De);
+    }
+
+    #[test]
+    fn desktop_settings_roundtrip_and_repair() {
+        let patch = SettingsPatch {
+            window: Some(WindowSettings {
+                sidebar_width: 9000,
+                ..Default::default()
+            }),
+            shortcuts: Some(vec![ShortcutBinding {
+                action: shortcuts::ShortcutAction::ToggleWindow,
+                accelerator: Some("ctrl+alt+t".into()),
+            }]),
+            ..Default::default()
+        };
+        let pairs = patch.to_pairs().unwrap();
+        let s = AppSettings::from_pairs(pairs.iter().map(|(k, v)| (*k, v.as_str())));
+        assert_eq!(s.window.sidebar_width, 440);
+        assert_eq!(s.shortcuts.len(), shortcuts::ShortcutAction::ALL.len());
+        assert_eq!(s.shortcuts[0].accelerator.as_deref(), Some("Ctrl+Alt+T"));
+
+        let broken = AppSettings::from_pairs([(KEY_WINDOW, "{kaputt"), (KEY_SHORTCUTS, "42")]);
+        assert_eq!(broken, AppSettings::default());
     }
 }

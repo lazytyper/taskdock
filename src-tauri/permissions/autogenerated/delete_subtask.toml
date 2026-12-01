@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-subtask"
+description = "Enables the delete_subtask command without any pre-configured scope."
+commands.allow = ["delete_subtask"]
+
+[[permission]]
+identifier = "deny-delete-subtask"
+description = "Denies the delete_subtask command without any pre-configured scope."
+commands.deny = ["delete_subtask"]

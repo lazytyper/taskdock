@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-redo-last-change"
+description = "Enables the redo_last_change command without any pre-configured scope."
+commands.allow = ["redo_last_change"]
+
+[[permission]]
+identifier = "deny-redo-last-change"
+description = "Denies the redo_last_change command without any pre-configured scope."
+commands.deny = ["redo_last_change"]
