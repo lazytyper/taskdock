@@ -4,7 +4,7 @@ TaskDock ist ein schneller, ressourcensparender Desktop-Organizer für **Aufgabe
 
 Stack: **Tauri 2** · **Rust** · **SQLite** (rusqlite, WAL, FTS5) · **Svelte 5** + TypeScript + Vite · Tailwind CSS v4 · Paraglide JS (i18n).
 
-> **Status: Grundgerüst (v0.1).** Lauffähig sind App-Shell, Datenbank mit vollständigem Schema und Migrationen, typsichere IPC, Einstellungen, Volltextsuche und eine Live-Vorschau der universellen Eingabezeile. Anlegen und Bearbeiten von Aufgaben, Terminen und Notizen folgt in den nächsten Ausbaustufen (siehe [Roadmap](#roadmap)).
+> **Status: Grundgerüst (v0.1).** Lauffähig sind App-Shell, Datenbank mit vollständigem Schema und Migrationen, typsichere IPC, Einstellungen, globale Volltextsuche mit Filtern, die vollständige [Notizverwaltung](#notizen) und eine Live-Vorschau der universellen Eingabezeile. Anlegen und Bearbeiten von Aufgaben und Terminen folgt in den nächsten Ausbaustufen (siehe [Roadmap](#roadmap)).
 
 ## Datenschutz: offline, keine Telemetrie
 
@@ -96,6 +96,33 @@ Installation unter Debian/KDE: `sudo apt install ./src-tauri/target/release/bund
 
 Cross-Compiling wird nicht unterstützt – jedes Zielsystem wird auf (bzw. per CI auf) der jeweiligen Plattform gebaut. Die Builds sind unsigniert; für macOS-Notarisierung und Windows-Code-Signing siehe die [Tauri-Distributionsdoku](https://v2.tauri.app/distribute/).
 
+## Notizen
+
+Bereich **Notizen** (`Strg+4`): zweispaltig mit Liste und Editor.
+
+- **Anlegen, Bearbeiten, Löschen**; Titel und Inhalt werden automatisch gespeichert (Entprellung 400 ms, Änderungen werden zusammengeführt, immer nur ein Speichervorgang gleichzeitig, automatische Wiederholung bei Fehlern, Sofortspeichern beim Wechseln der Notiz, Verlassen der Ansicht oder Ausblenden des Fensters). Der Speicherstatus steht im Editorkopf.
+- **Markdown** mit Bearbeiten-, Geteilt- und Vorschau-Modus: Überschriften, Hervorhebungen, Listen, Zitate, Trennlinien, Code (inline und als Block mit Syntaxhervorhebung für u. a. JS/TS, Rust, Python, SQL, JSON, HTML/XML, CSS, Shell) und **Checklisten**, deren Kästchen in der Vorschau anklickbar sind und den Markdown-Text zurückschreiben. `Enter` setzt Listen fort, `Tab`/`Shift+Tab` rückt Listen ein/aus.
+- **Links** (`[Text](https://…)` und nackte URLs) öffnen sich im Systembrowser.
+- **Kategorie** (inkl. Neuanlage), **Tags**, **Anheften**, **Favoriten**, **Archiv** (archivierte Notizen bleiben durchsuchbar), Erstellt-/Geändert-Datum.
+- **Verknüpfungen** mit Aufgaben und Terminen (Auswahl per Suche über vorhandene Einträge; gelöschte Aufgaben/Termine werden automatisch entknüpft).
+- Liste: Modus Aktiv/Favoriten/Archiv, Filter nach Kategorie und Tag, Sortierung nach Änderung, Erstellung oder Titel, lokaler Schnellfilter; angeheftete Notizen stehen oben.
+
+## Globale Suche
+
+Bereich **Suche** (`Strg+F` aus jeder Ansicht): Live-Suche während der Eingabe über Aufgaben, Termine und Notizen (FTS5, Präfixsuche, Gewichtung Titel 10 · Inhalt 2,5 · Tags 6). Treffer werden im Titel und im Textausschnitt hervorgehoben. Filter nach Typ und Zeitraum (heute, 7/30/365 Tage, benutzerdefiniert; Termine nach Beginn, sonst nach letzter Änderung), Sortierung nach Relevanz oder Datum, Archiv (archivierte Notizen, erledigte Aufgaben) optional ein- oder ausblenden. `↑`/`↓` wählt einen Treffer, `Enter` oder Klick springt zum Eintrag.
+
+## Tastenkürzel
+
+| Kürzel | Wirkung |
+| --- | --- |
+| `Alt+1` … `Alt+8` | Bereich wechseln |
+| `Strg+4` | Notizen öffnen |
+| `Strg+F` | Globale Suche öffnen und fokussieren |
+| `Strg+N` | Neue Notiz (in der Notizansicht) |
+| `F2` | Titel der aktuellen Notiz bearbeiten |
+| `Strg+S` | Ausstehende Änderungen sofort speichern |
+| `↑` / `↓` | In Notizliste bzw. Suchtreffern navigieren |
+
 ## Projektstruktur
 
 ```text
@@ -116,7 +143,7 @@ Cross-Compiling wird nicht unterstützt – jedes Zielsystem wird auf (bzw. per 
 │   └── tests/                # Vitest
 └── src-tauri/                # Rust-Backend
     ├── capabilities/         # Least-Privilege-Capabilities je Fenster
-    ├── migrations/           # Eingebettete SQL-Migrationen (0001_initial_schema.sql)
+    ├── migrations/           # Eingebettete SQL-Migrationen (0001_initial_schema.sql, 0002_notes_favorites_links.sql)
     └── src/
         ├── commands/         # Dünne IPC-Handler (#[tauri::command] + #[specta::specta])
         ├── desktop/          # App-Start, State-Wiring (später Tray, Fenster, Hotkeys)
@@ -130,7 +157,9 @@ Architekturprinzipien: Das Frontend kennt kein SQL und ruft ausschließlich gene
 
 ## Sicherheit
 
-- **Minimale Tauri-Capabilities** (`src-tauri/capabilities/main-window.json`): das Hauptfenster darf nur die acht App-Commands aufrufen und Backend-Events abonnieren. Keine Dateisystem-, Shell-, HTTP-, Clipboard- oder Fensterverwaltungsrechte; App-Commands sind über ein App-Manifest in `build.rs` einzeln freigeschaltet.
+- **Minimale Tauri-Capabilities** (`src-tauri/capabilities/main-window.json`): das Hauptfenster darf nur die freigegebenen App-Commands aufrufen und Backend-Events abonnieren. Keine Dateisystem-, Shell-, HTTP-, Clipboard- oder Fensterverwaltungsrechte; App-Commands sind über ein App-Manifest in `build.rs` einzeln freigeschaltet.
+- **Externe Links** laufen über `tauri-plugin-opener` mit `opener:allow-open-url`, beschränkt auf `http://`, `https://` und `mailto:`; das Frontend prüft URLs zusätzlich per Allowlist (`src/lib/markdown/url.ts`). Kein `allow-open-path`, kein `allow-reveal-item-in-dir`.
+- **Markdown ohne HTML-Injektion**: Notizen werden von einem eigenen Parser in einen Syntaxbaum übersetzt und als Svelte-Komponenten gerendert – kein `{@html}`, kein `innerHTML`. Rohes HTML im Markdown erscheint als Text; `javascript:`-, `data:`- und ähnliche Links werden nicht verlinkt. Die Syntaxhervorhebung erzeugt nur Token-Spans.
 - Strikte **CSP** ohne Remote-Quellen, `freezePrototype` aktiv, `withGlobalTauri` aus.
 - Alle SQL-Abfragen sind **parametrisiert**; Suchanfragen werden vor der Übergabe an FTS5 in sichere Präfix-Terme umgewandelt.
 - Datenbank-Integrität: `CHECK`-Constraints, Foreign Keys, Trigger für polymorphe Referenzen, SHA-256-Prüfsummen für angewandte Migrationen.
@@ -143,4 +172,4 @@ Nächste Ausbaustufe (**Aufgabenverwaltung**):
 - `submit_quick_input`: Speichern aus der Eingabezeile inkl. Kategorien/Tags (Upsert) und Erinnerungen
 - Aufgabendetail-Ansicht, Erledigen per Klick/Tastatur, Filter nach Kategorie/Tag
 
-Danach: Termine inkl. Wiederholungen (Recurrence-Engine, Zeitzonen), Notiz-Editor (Markdown), Erinnerungen mit OS-Benachrichtigungen, Sidebar- und Quick-Capture-Fenster, System-Tray, globale Hotkeys mit Wayland-Fallback (`taskdock --quick-capture`), automatische Backups und Export (JSON/Markdown/ICS), englische Übersetzung vervollständigen.
+Danach: Termine inkl. Wiederholungen (Recurrence-Engine, Zeitzonen), Erinnerungen mit OS-Benachrichtigungen, Sidebar- und Quick-Capture-Fenster, System-Tray, globale Hotkeys mit Wayland-Fallback (`taskdock --quick-capture`), automatische Backups und Export (JSON/Markdown/ICS), englische Übersetzung vervollständigen.
