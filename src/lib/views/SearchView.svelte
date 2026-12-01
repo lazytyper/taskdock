@@ -53,8 +53,10 @@
 
 <div class="mb-4 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 focus-within:border-accent">
   <SearchIcon size={16} class="text-fg-muted" />
+  <!-- svelte-ignore a11y_autofocus -->
   <input
     type="search"
+    autofocus
     bind:value={shell.searchQuery}
     placeholder={m.search_placeholder()}
     aria-label={m.search_heading()}

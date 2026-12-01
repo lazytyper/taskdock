@@ -15,6 +15,7 @@ use crate::events::DomainChanged;
 
 pub type CmdResult<T> = Result<T, IpcError>;
 
+#[cfg(any(debug_assertions, test))]
 pub const BINDINGS_HEADER: &str =
     "// AUTO-GENERIERT durch tauri-specta (src-tauri/src/commands/mod.rs) – nicht manuell bearbeiten.\n// Neu erzeugen: `pnpm bindings`";
 
