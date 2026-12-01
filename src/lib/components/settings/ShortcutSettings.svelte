@@ -128,14 +128,14 @@
     {#each SHORTCUT_ACTIONS as info (info.action)}
       {@const reg = registration(info.action)}
       {@const rowIssues = issues.filter((i) => i.action === info.action)}
-      <li class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
+      <li class="grid grid-cols-1 @lg:grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
         <div>
           <span>{labels[info.action]()}</span>
           <span class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] text-fg-muted uppercase">
             {info.scope === "global" ? m.shortcut_scope_global() : m.shortcut_scope_app()}
           </span>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid={`shortcut-${info.action}`}
@@ -162,12 +162,12 @@
           </button>
         </div>
         {#if info.scope === "global" && reg && accelerator(info.action)}
-          <p class="col-span-2 text-xs {reg.state === 'failed' ? 'text-danger' : 'text-fg-muted'}">
+          <p class="@lg:col-span-2 text-xs {reg.state === 'failed' ? 'text-danger' : 'text-fg-muted'}">
             {stateTexts[reg.state]()}{reg.error && reg.state === "failed" ? ` (${reg.error})` : ""}
           </p>
         {/if}
         {#each rowIssues as issue (`${issue.kind}-${issue.other}`)}
-          <p role="alert" class="col-span-2 text-xs text-danger">{issueText(issue)}</p>
+          <p role="alert" class="@lg:col-span-2 text-xs text-danger">{issueText(issue)}</p>
         {/each}
       </li>
     {/each}

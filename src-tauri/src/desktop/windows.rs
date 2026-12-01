@@ -16,7 +16,7 @@ use crate::core::desktop::geometry::{
     MonitorGeom, Rect,
 };
 use crate::core::desktop::window_settings::{
-    WindowMode, WindowSettings, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH,
+    DockSide, WindowMode, WindowSettings, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH,
 };
 use crate::core::settings::SettingsPatch;
 use crate::core::AppCore;
@@ -145,6 +145,17 @@ fn apply_normal(app: &AppHandle, win: &WebviewWindow, settings: &WindowSettings,
     }
 }
 
+/// Rahmen/Titelleiste des Fensters (Außen- minus Innengröße); 0, solange unbekannt.
+fn frame_delta(win: &WebviewWindow) -> (i32, i32) {
+    match (win.outer_size(), win.inner_size()) {
+        (Ok(outer), Ok(inner)) => (
+            outer.width.saturating_sub(inner.width) as i32,
+            outer.height.saturating_sub(inner.height) as i32,
+        ),
+        _ => (0, 0),
+    }
+}
+
 fn apply_sidebar(app: &AppHandle, win: &WebviewWindow, settings: &WindowSettings) {
     let _ = win.unmaximize();
     let _ = win.set_skip_taskbar(true);
@@ -165,8 +176,18 @@ fn apply_sidebar(app: &AppHandle, win: &WebviewWindow, settings: &WindowSettings
                 settings.sidebar_width,
                 settings.side,
             );
-            let _ = win.set_size(PhysicalSize::new(rect.width, rect.height));
-            let _ = win.set_position(PhysicalPosition::new(rect.x, rect.y));
+            // Die Sidebar soll samt Fensterrahmen in die Arbeitsfläche passen; die Einstellung
+            // meint die Breite des Inhalts, `set_size` setzt die Innengröße.
+            let (frame_w, frame_h) = frame_delta(win);
+            let x = match settings.side {
+                DockSide::Left => rect.x,
+                DockSide::Right => rect.x - frame_w,
+            };
+            let _ = win.set_size(PhysicalSize::new(
+                rect.width,
+                rect.height.saturating_sub(frame_h as u32).max(1),
+            ));
+            let _ = win.set_position(PhysicalPosition::new(x, rect.y));
             return;
         }
     }
@@ -198,7 +219,7 @@ pub fn save_normal_geometry(app: &AppHandle, force: bool) {
     let maximized = win.is_maximized().unwrap_or(false);
     saved.normal_maximized = maximized;
     if !maximized {
-        let Ok(size) = win.outer_size() else { return };
+        let Ok(size) = win.inner_size() else { return };
         if size.width < 200 || size.height < 150 {
             return;
         }
@@ -225,7 +246,7 @@ fn persist_sidebar_width(app: &AppHandle) {
     let (Some(win), Some(core)) = (main_window(app), app.try_state::<AppCore>()) else {
         return;
     };
-    let Ok(size) = win.outer_size() else { return };
+    let Ok(size) = win.inner_size() else { return };
     let width = logical_sidebar_width(size.width, win.scale_factor().unwrap_or(1.0));
     let mut settings = st.window_settings();
     if settings.sidebar_width == width {
@@ -266,6 +287,14 @@ fn schedule_geometry_settle(app: &AppHandle) {
     });
 }
 
+/// Fokussiert Fenster und WebView; unter GTK holt `present` allein den Tastaturfokus nicht
+/// in die WebView, sodass Eingabefelder sonst erst nach einem Klick tippbar wären.
+fn focus_window(win: &WebviewWindow) {
+    let _ = win.set_focus();
+    let webview: &tauri::Webview = win.as_ref();
+    let _ = webview.set_focus();
+}
+
 pub fn show_main(app: &AppHandle, focus: bool) {
     let Some(win) = main_window(app) else { return };
     let st = state(app);
@@ -276,8 +305,22 @@ pub fn show_main(app: &AppHandle, focus: bool) {
     let _ = win.show();
     let _ = win.unminimize();
     if focus {
-        let _ = win.set_focus();
+        focus_window(&win);
     }
+    if st.applied_mode() == Some(WindowMode::Sidebar) {
+        refit_sidebar_when_mapped(app);
+    }
+}
+
+/// Die Rahmengröße steht erst fest, wenn der Fenstermanager das Fenster dekoriert hat.
+fn refit_sidebar_when_mapped(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(250));
+        if state(&app).applied_mode() == Some(WindowMode::Sidebar) {
+            apply_window_mode(&app);
+        }
+    });
 }
 
 pub fn hide_main(app: &AppHandle) {
@@ -417,12 +460,11 @@ pub fn ensure_quick_capture(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let win = WebviewWindowBuilder::new(app, QUICK_CAPTURE, WebviewUrl::App("index.html".into()))
         .title("TaskDock – Schnelleingabe")
         .inner_size(QUICK_CAPTURE_WIDTH, 150.0)
-        .resizable(false)
+        .resizable(true)
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false)
-        .focused(false)
         .build()?;
     let handle = app.clone();
     win.on_window_event(move |event| {
@@ -449,7 +491,7 @@ pub fn open_quick_capture(app: &AppHandle) {
     }
     st.mark_quick_capture_shown();
     let _ = win.show();
-    let _ = win.set_focus();
+    focus_window(&win);
     if let Err(err) = QuickCaptureOpened::default().emit_to(app, QUICK_CAPTURE) {
         tracing::warn!(%err, "quick-capture:opened konnte nicht gesendet werden");
     }
@@ -463,11 +505,11 @@ fn place_quick_capture(app: &AppHandle, win: &WebviewWindow) {
         Some(_) => pick_monitor(&ms, None, cursor),
         None => pick_monitor(&ms, preferred.as_deref(), None),
     };
-    let (Some(mon), Ok(size)) = (target, win.outer_size()) else {
-        return;
-    };
+    let Some(mon) = target else { return };
     let work = &mon.work_area;
-    let x = i64::from(work.x) + (i64::from(work.width) - i64::from(size.width)) / 2;
+    // `outer_size` ist bei einem noch nie gezeigten Fenster unzuverlässig, daher die Sollbreite.
+    let width = (QUICK_CAPTURE_WIDTH * mon.scale_factor).round() as i64;
+    let x = i64::from(work.x) + (i64::from(work.width) - width) / 2;
     let y = i64::from(work.y) + i64::from(work.height) / 5;
     let _ = win.set_position(PhysicalPosition::new(x as i32, y as i32));
 }
@@ -481,6 +523,7 @@ pub fn hide_quick_capture(app: &AppHandle) {
 pub fn set_quick_capture_height(app: &AppHandle, height: f64) {
     if let Some(win) = app.get_webview_window(QUICK_CAPTURE) {
         let height = height.clamp(QUICK_CAPTURE_MIN_HEIGHT, QUICK_CAPTURE_MAX_HEIGHT);
+        tracing::debug!(height, "Quick-Capture-Höhe");
         let _ = win.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, height));
     }
 }

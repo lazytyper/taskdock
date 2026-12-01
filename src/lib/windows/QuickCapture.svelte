@@ -29,6 +29,11 @@
     };
   });
 
+  // Das Fenster kann den Fokus erst nach dem Event erhalten; dann gehört er ins Eingabefeld.
+  function onWindowFocus() {
+    captureStore.focus();
+  }
+
   // Fensterhöhe folgt dem Inhalt (Vorschau-Chips wachsen und schrumpfen).
   $effect(() => {
     if (!container || !isTauri()) return;
@@ -39,6 +44,8 @@
     return () => observer.disconnect();
   });
 </script>
+
+<svelte:window onfocus={onWindowFocus} />
 
 {#key i18n.locale}
   <div bind:this={container} class="bg-bg px-3 pt-3 pb-2 text-fg" data-layout="quick-capture">

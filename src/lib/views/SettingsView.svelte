@@ -38,9 +38,9 @@
 
 <ViewHeader title={m.settings_heading()} />
 
-<div class="grid max-w-3xl gap-4">
+<div class="@container grid max-w-3xl gap-4">
   <Panel title={m.settings_appearance()}>
-    <div class="grid grid-cols-[180px_1fr] items-center gap-x-4 gap-y-3 text-sm">
+    <div class="grid grid-cols-1 @lg:grid-cols-[180px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-sm">
       <label for="setting-theme">{m.settings_theme()}</label>
       <select
         id="setting-theme"
@@ -90,7 +90,7 @@
     {:else if healthError}
       <p role="alert" class="text-sm text-danger">{m.error_generic({ message: healthError })}</p>
     {:else if health}
-      <dl class="grid grid-cols-[180px_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl class="grid grid-cols-1 @lg:grid-cols-[180px_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
         <dt class="text-fg-muted">{m.settings_app_version()}</dt>
         <dd>{health.app_version}</dd>
         <dt class="text-fg-muted">{m.settings_schema_version()}</dt>

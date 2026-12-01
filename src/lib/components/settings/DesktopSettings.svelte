@@ -66,7 +66,7 @@
     {/if}
   {/if}
 
-  <div class="grid grid-cols-[180px_1fr] items-center gap-x-4 gap-y-3 text-sm">
+  <div class="grid grid-cols-1 @lg:grid-cols-[180px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-sm">
     <label for="win-mode">{m.desktop_mode()}</label>
     <select
       id="win-mode"
@@ -164,7 +164,7 @@
       <label class="flex items-center gap-2">
         <input
           type="checkbox"
-          checked={win.close_to_tray}
+          checked={win.close_to_tray && desktop.status?.tray !== "unavailable"}
           disabled={desktop.status?.tray === "unavailable"}
           onchange={(e) => patch({ close_to_tray: e.currentTarget.checked })}
         />
