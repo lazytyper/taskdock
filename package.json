@@ -1,0 +1,48 @@
+{
+  "name": "taskdock",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TaskDock – lokaler, offline-first Desktop-Organizer für Aufgaben, Termine und Notizen",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/i18n/paraglide --strategy globalVariable baseLocale --emit-ts-declarations --silent",
+    "postinstall": "pnpm i18n",
+    "dev": "vite",
+    "build": "pnpm i18n && vite build",
+    "preview": "vite preview",
+    "check": "pnpm i18n && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json",
+    "test": "pnpm i18n && vitest run",
+    "bindings": "cd src-tauri && cargo test --lib commands::tests::export_bindings",
+    "test:rust": "cd src-tauri && cargo test --no-default-features",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@lucide/svelte": "^1.85.0",
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@inlang/paraglide-js": "^2.29.3",
+    "@inlang/plugin-message-format": "^4.6.2",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.0",
+    "@tsconfig/svelte": "^5.0.9",
+    "@types/node": "^22.20.7",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@tailwindcss/oxide"
+    ]
+  }
+}

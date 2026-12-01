@@ -1,0 +1,56 @@
+[package]
+name = "taskdock"
+version = "0.1.0"
+description = "TaskDock – lokaler, offline-first Desktop-Organizer"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[lib]
+name = "taskdock_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "taskdock"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+# Tauri-Shell (WebView, IPC, Fenster). Ohne dieses Feature bauen und testen
+# Core und Persistenz ohne WebKitGTK/Display: `cargo test --no-default-features`.
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-specta", "dep:specta-typescript", "dep:tracing-subscriber"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [], optional = true }
+
+[dependencies]
+tauri = { version = "2", features = [], optional = true }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"], optional = true }
+specta-typescript = { version = "0.0.15", optional = true }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"], optional = true }
+
+rusqlite = { version = "0.43", features = ["bundled", "backup", "serde_json"] }
+r2d2 = "0.8"
+r2d2_sqlite = "0.38"
+include_dir = "0.7"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v7"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
