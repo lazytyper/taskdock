@@ -136,9 +136,7 @@ pub fn parse_iso(field: &str, value: &str) -> CoreResult<DateTime<Utc>> {
 }
 
 fn valid_color(color: &str) -> bool {
-    color.len() == 7
-        && color.starts_with('#')
-        && color[1..].chars().all(|c| c.is_ascii_hexdigit())
+    color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
 pub fn validate_input(input: &UpsertEventInput) -> CoreResult<ValidInput> {
@@ -336,7 +334,10 @@ impl AppCore {
         let from = parse_iso("range_start", range_start)?;
         let to = parse_iso("range_end", range_end)?;
         if to < from {
-            return Err(CoreError::validation("range_end", "Ende liegt vor dem Beginn"));
+            return Err(CoreError::validation(
+                "range_end",
+                "Ende liegt vor dem Beginn",
+            ));
         }
         let rows = self
             .db
@@ -364,7 +365,13 @@ impl AppCore {
         for row in &rows {
             if let Some(series) = series_of(row)? {
                 for occ in series.overlapping(from, to, MAX_INSTANCES_PER_SERIES) {
-                    out.push(summary(row, iso(occ.start), iso(occ.end), Some(iso(occ.start)), &masters));
+                    out.push(summary(
+                        row,
+                        iso(occ.start),
+                        iso(occ.end),
+                        Some(iso(occ.start)),
+                        &masters,
+                    ));
                 }
             } else {
                 out.push(summary(
@@ -377,7 +384,12 @@ impl AppCore {
             }
         }
         out.sort_by(|a, b| {
-            (&a.start_at, &a.end_at, &a.title, &a.id).cmp(&(&b.start_at, &b.end_at, &b.title, &b.id))
+            (&a.start_at, &a.end_at, &a.title, &a.id).cmp(&(
+                &b.start_at,
+                &b.end_at,
+                &b.title,
+                &b.id,
+            ))
         });
         Ok(out)
     }
@@ -391,9 +403,7 @@ impl AppCore {
         if matches!(v.rule, Some(None)) {
             v.rule = None;
         }
-        let row = self
-            .db
-            .write(|tx| create_in_tx(tx, &v, None, &[]))?;
+        let row = self.db.write(|tx| create_in_tx(tx, &v, None, &[]))?;
         self.reminder_waker().notify();
         self.get_event(&row.id)
     }
@@ -408,10 +418,12 @@ impl AppCore {
         let v = validate_input(input)?;
         let result_id = self.db.write(|tx| {
             let target = events_repo::get(tx, id)?;
-            match (target.series_id.clone(), target.recurrence_rule_id.is_some(), scope) {
-                (Some(_), _, EventScope::This) | (None, false, _) => {
-                    update_plain(tx, target, &v)
-                }
+            match (
+                target.series_id.clone(),
+                target.recurrence_rule_id.is_some(),
+                scope,
+            ) {
+                (Some(_), _, EventScope::This) | (None, false, _) => update_plain(tx, target, &v),
                 (Some(series_id), _, EventScope::All) => {
                     let mut master = events_repo::get(tx, &series_id)?;
                     let reference = parse_iso("start_at", &target.start_at)?;
@@ -448,7 +460,11 @@ impl AppCore {
     ) -> CoreResult<()> {
         self.db.write(|tx| {
             let target = events_repo::get(tx, id)?;
-            match (&target.series_id, target.recurrence_rule_id.is_some(), scope) {
+            match (
+                &target.series_id,
+                target.recurrence_rule_id.is_some(),
+                scope,
+            ) {
                 (Some(_), _, EventScope::This) | (None, false, _) => {
                     events_repo::delete(tx, &target.id)
                 }
@@ -518,12 +534,23 @@ fn summary(
 
 /// Aktualisiert einen Einzeltermin bzw. eine abgespaltene Einzelinstanz.
 fn update_plain(tx: &Transaction<'_>, mut row: EventRow, v: &ValidInput) -> CoreResult<String> {
-    let old_timing = (row.start_at.clone(), row.end_at.clone(), row.reminder_minutes, row.status);
+    let old_timing = (
+        row.start_at.clone(),
+        row.end_at.clone(),
+        row.reminder_minutes,
+        row.status,
+    );
     copy_fields(&mut row, v);
     let can_recur = row.series_id.is_none();
     match (&v.rule, can_recur) {
         (Some(Some(rule)), true) => {
-            let id = events_repo::upsert_rule(tx, row.recurrence_rule_id.as_deref(), rule, &v.timezone, &[])?;
+            let id = events_repo::upsert_rule(
+                tx,
+                row.recurrence_rule_id.as_deref(),
+                rule,
+                &v.timezone,
+                &[],
+            )?;
             row.recurrence_rule_id = Some(id);
             row.rrule_text = Some(rule.to_text());
         }
@@ -537,9 +564,14 @@ fn update_plain(tx: &Transaction<'_>, mut row: EventRow, v: &ValidInput) -> Core
         _ => {}
     }
     events_repo::update(tx, &row)?;
-    let timing_changed =
-        old_timing != (row.start_at.clone(), row.end_at.clone(), row.reminder_minutes, row.status)
-            || v.rule.is_some();
+    let timing_changed = old_timing
+        != (
+            row.start_at.clone(),
+            row.end_at.clone(),
+            row.reminder_minutes,
+            row.status,
+        )
+        || v.rule.is_some();
     if timing_changed {
         reminders_service::sync_event(tx, &row, Utc::now())?;
     }

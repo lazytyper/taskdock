@@ -223,7 +223,10 @@ fn rule_columns(rule: &RRule) -> (String, Option<String>, Option<i32>) {
             .iter()
             .map(|d| {
                 let text = rule_weekday_code(d.weekday);
-                format!("{}{text}", d.ordinal.map(|n| n.to_string()).unwrap_or_default())
+                format!(
+                    "{}{text}",
+                    d.ordinal.map(|n| n.to_string()).unwrap_or_default()
+                )
             })
             .collect();
         serde_json::to_string(&codes).unwrap_or_else(|_| "[]".into())
@@ -301,7 +304,11 @@ pub fn upsert_rule(
     }
 }
 
-pub fn set_exceptions(tx: &Transaction<'_>, rule_id: &str, exceptions: &[String]) -> CoreResult<()> {
+pub fn set_exceptions(
+    tx: &Transaction<'_>,
+    rule_id: &str,
+    exceptions: &[String],
+) -> CoreResult<()> {
     tx.execute(
         "UPDATE recurrence_rules SET exception_dates = ?2, updated_at = ?3 WHERE id = ?1",
         params![rule_id, serde_json::to_string(exceptions)?, now_utc_iso()],

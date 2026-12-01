@@ -43,7 +43,11 @@ fn starts(core: &AppCore, from: &str, to: &str) -> Vec<String> {
 
 /// Montag 09:00 Berlin, Serie beginnt vor der Zeitumstellung am 29.03.2026.
 fn weekly_berlin(core: &AppCore) -> String {
-    let mut i = input("Stand-up", "2026-03-23T08:00:00.000Z", "2026-03-23T08:30:00.000Z");
+    let mut i = input(
+        "Stand-up",
+        "2026-03-23T08:00:00.000Z",
+        "2026-03-23T08:30:00.000Z",
+    );
     i.recurrence_rrule = Some("FREQ=WEEKLY;BYDAY=MO".into());
     core.create_event(&i).unwrap().id
 }
@@ -51,21 +55,41 @@ fn weekly_berlin(core: &AppCore) -> String {
 #[test]
 fn single_event_crud_and_validation() {
     let (_d, core) = open();
-    let mut i = input("Zahnarzt", "2026-06-10T14:30:00.000Z", "2026-06-10T15:30:00.000Z");
+    let mut i = input(
+        "Zahnarzt",
+        "2026-06-10T14:30:00.000Z",
+        "2026-06-10T15:30:00.000Z",
+    );
     i.location = "  Praxis ".into();
     i.color = Some("#3b82f6".into());
     let created = core.create_event(&i).unwrap();
     assert_eq!(created.location, "Praxis");
     assert_eq!(created.color.as_deref(), Some("#3B82F6"));
 
-    assert_eq!(starts(&core, "2026-06-10T00:00:00.000Z", "2026-06-11T00:00:00.000Z").len(), 1);
-    assert!(starts(&core, "2026-06-11T00:00:00.000Z", "2026-06-12T00:00:00.000Z").is_empty());
+    assert_eq!(
+        starts(
+            &core,
+            "2026-06-10T00:00:00.000Z",
+            "2026-06-11T00:00:00.000Z"
+        )
+        .len(),
+        1
+    );
+    assert!(starts(
+        &core,
+        "2026-06-11T00:00:00.000Z",
+        "2026-06-12T00:00:00.000Z"
+    )
+    .is_empty());
 
     i.title = "Zahnarzt (neu)".into();
-    let updated = core.update_event(&created.id, &i, EventScope::All, None).unwrap();
+    let updated = core
+        .update_event(&created.id, &i, EventScope::All, None)
+        .unwrap();
     assert_eq!(updated.title, "Zahnarzt (neu)");
 
-    core.delete_event(&created.id, EventScope::All, None).unwrap();
+    core.delete_event(&created.id, EventScope::All, None)
+        .unwrap();
     assert!(core.get_event(&created.id).is_err());
 
     let mut bad = i.clone();
@@ -86,7 +110,11 @@ fn single_event_crud_and_validation() {
 fn weekly_series_keeps_wall_time_across_dst() {
     let (_d, core) = open();
     weekly_berlin(&core);
-    let got = starts(&core, "2026-03-22T00:00:00.000Z", "2026-04-13T00:00:00.000Z");
+    let got = starts(
+        &core,
+        "2026-03-22T00:00:00.000Z",
+        "2026-04-13T00:00:00.000Z",
+    );
     assert_eq!(
         got,
         [
@@ -106,7 +134,11 @@ fn edit_single_instance_creates_override() {
     let (_d, core) = open();
     let id = weekly_berlin(&core);
     let slot = "2026-03-30T07:00:00.000Z";
-    let i = input("Stand-up (später)", "2026-03-30T09:00:00.000Z", "2026-03-30T09:30:00.000Z");
+    let i = input(
+        "Stand-up (später)",
+        "2026-03-30T09:00:00.000Z",
+        "2026-03-30T09:30:00.000Z",
+    );
     let over = core
         .update_event(&id, &i, EventScope::This, Some(slot))
         .unwrap();
@@ -128,7 +160,10 @@ fn edit_single_instance_creates_override() {
     let moved = &list[1];
     assert!(moved.is_exception && !moved.is_recurring);
     assert_eq!(moved.title, "Stand-up (später)");
-    assert_eq!(moved.recurrence_rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=MO"));
+    assert_eq!(
+        moved.recurrence_rrule.as_deref(),
+        Some("FREQ=WEEKLY;BYDAY=MO")
+    );
 
     let bogus = core.update_event(&id, &i, EventScope::This, Some("2026-03-31T07:00:00.000Z"));
     assert!(bogus.is_err());
@@ -143,7 +178,11 @@ fn delete_instance_scopes() {
     core.delete_event(&id, EventScope::This, Some("2026-03-30T07:00:00.000Z"))
         .unwrap();
     assert_eq!(
-        starts(&core, "2026-03-22T00:00:00.000Z", "2026-04-13T00:00:00.000Z"),
+        starts(
+            &core,
+            "2026-03-22T00:00:00.000Z",
+            "2026-04-13T00:00:00.000Z"
+        ),
         ["2026-03-23T08:00:00.000Z", "2026-04-06T07:00:00.000Z"]
     );
 
@@ -153,13 +192,22 @@ fn delete_instance_scopes() {
         .unwrap();
     core.delete_event(&over.id, EventScope::This, None).unwrap();
     assert_eq!(
-        starts(&core, "2026-03-22T00:00:00.000Z", "2026-04-13T00:00:00.000Z"),
+        starts(
+            &core,
+            "2026-03-22T00:00:00.000Z",
+            "2026-04-13T00:00:00.000Z"
+        ),
         ["2026-03-23T08:00:00.000Z"],
         "gelöschte Einzelinstanz bleibt als Ausnahme gesperrt"
     );
 
     core.delete_event(&id, EventScope::All, None).unwrap();
-    assert!(starts(&core, "2026-03-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z").is_empty());
+    assert!(starts(
+        &core,
+        "2026-03-01T00:00:00.000Z",
+        "2026-12-01T00:00:00.000Z"
+    )
+    .is_empty());
     let (rules, events): (i64, i64) = core
         .db
         .read(|c| {
@@ -169,19 +217,36 @@ fn delete_instance_scopes() {
             ))
         })
         .unwrap();
-    assert_eq!((rules, events), (0, 0), "Regel und Einzelinstanzen werden mitgelöscht");
+    assert_eq!(
+        (rules, events),
+        (0, 0),
+        "Regel und Einzelinstanzen werden mitgelöscht"
+    );
 }
 
 #[test]
 fn editing_whole_series_shifts_wall_clock_and_overrides() {
     let (_d, core) = open();
     let id = weekly_berlin(&core);
-    let over_input = input("Sonder", "2026-04-06T12:00:00.000Z", "2026-04-06T12:30:00.000Z");
-    core.update_event(&id, &over_input, EventScope::This, Some("2026-04-06T07:00:00.000Z"))
-        .unwrap();
+    let over_input = input(
+        "Sonder",
+        "2026-04-06T12:00:00.000Z",
+        "2026-04-06T12:30:00.000Z",
+    );
+    core.update_event(
+        &id,
+        &over_input,
+        EventScope::This,
+        Some("2026-04-06T07:00:00.000Z"),
+    )
+    .unwrap();
 
     // Instanz nach der Umstellung (09:00 Berlin = 07:00Z) um eine Stunde nach hinten ziehen.
-    let i = input("Stand-up", "2026-03-30T08:00:00.000Z", "2026-03-30T08:30:00.000Z");
+    let i = input(
+        "Stand-up",
+        "2026-03-30T08:00:00.000Z",
+        "2026-03-30T08:30:00.000Z",
+    );
     core.update_event(&id, &i, EventScope::All, Some("2026-03-30T07:00:00.000Z"))
         .unwrap();
 
@@ -200,18 +265,29 @@ fn editing_whole_series_shifts_wall_clock_and_overrides() {
         "Serie wandert um eine Wandzeit-Stunde (10:00 Berlin), die Einzelinstanz behält ihre Zeit"
     );
     let over = list.iter().find(|e| e.is_exception).unwrap();
-    assert_eq!(over.original_start_at.as_deref(), Some("2026-04-06T08:00:00.000Z"));
+    assert_eq!(
+        over.original_start_at.as_deref(),
+        Some("2026-04-06T08:00:00.000Z")
+    );
 }
 
 #[test]
 fn all_day_series_stays_on_local_midnight() {
     let (_d, core) = open();
-    let mut i = input("Müll", "2026-03-27T23:00:00.000Z", "2026-03-28T23:00:00.000Z");
+    let mut i = input(
+        "Müll",
+        "2026-03-27T23:00:00.000Z",
+        "2026-03-28T23:00:00.000Z",
+    );
     i.is_all_day = true;
     i.recurrence_rrule = Some("FREQ=DAILY;COUNT=3".into());
     core.create_event(&i).unwrap();
     assert_eq!(
-        starts(&core, "2026-03-27T00:00:00.000Z", "2026-04-05T00:00:00.000Z"),
+        starts(
+            &core,
+            "2026-03-27T00:00:00.000Z",
+            "2026-04-05T00:00:00.000Z"
+        ),
         [
             "2026-03-27T23:00:00.000Z",
             "2026-03-28T23:00:00.000Z",
@@ -224,11 +300,23 @@ fn all_day_series_stays_on_local_midnight() {
 fn removing_recurrence_turns_series_into_single_event() {
     let (_d, core) = open();
     let id = weekly_berlin(&core);
-    let mut i = input("Stand-up", "2026-03-23T08:00:00.000Z", "2026-03-23T08:30:00.000Z");
+    let mut i = input(
+        "Stand-up",
+        "2026-03-23T08:00:00.000Z",
+        "2026-03-23T08:30:00.000Z",
+    );
     i.recurrence_rrule = Some(String::new());
     let updated = core.update_event(&id, &i, EventScope::All, None).unwrap();
     assert!(updated.recurrence_rrule.is_none());
-    assert_eq!(starts(&core, "2026-03-01T00:00:00.000Z", "2026-05-01T00:00:00.000Z").len(), 1);
+    assert_eq!(
+        starts(
+            &core,
+            "2026-03-01T00:00:00.000Z",
+            "2026-05-01T00:00:00.000Z"
+        )
+        .len(),
+        1
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -254,10 +342,18 @@ fn event_reminder_fires_once_and_is_listed_pending() {
     assert_eq!(pending[0].offset_minutes, Some(-30));
     assert_eq!(pending[0].item_at.as_deref(), Some(ev.start_at.as_str()));
 
-    assert!(core.fire_due_reminders_at(Utc::now() + Duration::minutes(60)).unwrap().is_empty());
-    let fired = core.fire_due_reminders_at(Utc::now() + Duration::minutes(95)).unwrap();
+    assert!(core
+        .fire_due_reminders_at(Utc::now() + Duration::minutes(60))
+        .unwrap()
+        .is_empty());
+    let fired = core
+        .fire_due_reminders_at(Utc::now() + Duration::minutes(95))
+        .unwrap();
     assert_eq!(fired.len(), 1);
-    assert!(core.fire_due_reminders_at(Utc::now() + Duration::minutes(96)).unwrap().is_empty());
+    assert!(core
+        .fire_due_reminders_at(Utc::now() + Duration::minutes(96))
+        .unwrap()
+        .is_empty());
     assert!(core.list_pending_reminders(10).unwrap().is_empty());
 }
 
@@ -270,19 +366,23 @@ fn reminder_is_dropped_when_event_moves_into_the_past_or_is_canceled() {
     assert_eq!(core.list_pending_reminders(10).unwrap().len(), 1);
 
     i.status = Some(EventStatus::Canceled);
-    core.update_event(&ev.id, &i, EventScope::All, None).unwrap();
+    core.update_event(&ev.id, &i, EventScope::All, None)
+        .unwrap();
     assert!(core.list_pending_reminders(10).unwrap().is_empty());
 
     i.status = None;
     i.reminder_minutes = None;
-    core.update_event(&ev.id, &i, EventScope::All, None).unwrap();
+    core.update_event(&ev.id, &i, EventScope::All, None)
+        .unwrap();
     assert!(core.list_pending_reminders(10).unwrap().is_empty());
 }
 
 #[test]
 fn recurring_event_reminder_advances_to_next_instance() {
     let (_d, core) = open();
-    let start = DateTime::from_timestamp_millis((Utc::now() + Duration::minutes(60)).timestamp_millis()).unwrap();
+    let start =
+        DateTime::from_timestamp_millis((Utc::now() + Duration::minutes(60)).timestamp_millis())
+            .unwrap();
     let mut i = input("Täglich", &iso(start), &iso(start + Duration::minutes(15)));
     i.timezone = "UTC".into();
     i.recurrence_rrule = Some("FREQ=DAILY".into());
@@ -318,7 +418,10 @@ fn missed_reminders_snooze_and_dismiss() {
 
     let missed = core.list_missed_reminders().unwrap();
     assert_eq!(missed.len(), 1);
-    assert!(core.fire_due_reminders().unwrap().is_empty(), "verpasste werden nicht erneut gefeuert");
+    assert!(
+        core.fire_due_reminders().unwrap().is_empty(),
+        "verpasste werden nicht erneut gefeuert"
+    );
 
     let snoozed = core.snooze_reminder(&missed[0].id, Some(15)).unwrap();
     assert_eq!(snoozed.status, ReminderStatus::Snoozed);
@@ -356,7 +459,14 @@ fn reminders_api_is_generic_for_tasks() {
 
     core.db
         .write(|tx| {
-            reminders_service::set_relative(tx, ItemType::Task, &task_id, due + Duration::days(1), 0, Utc::now())?;
+            reminders_service::set_relative(
+                tx,
+                ItemType::Task,
+                &task_id,
+                due + Duration::days(1),
+                0,
+                Utc::now(),
+            )?;
             reminders_service::clear(tx, ItemType::Task, &task_id)
         })
         .unwrap();
@@ -388,12 +498,20 @@ fn imports_google_calendar_sample() {
     let report = core
         .import_ics(GOOGLE, "Europe/Berlin", IcsDuplicates::Skip)
         .unwrap();
-    assert_eq!((report.created, report.skipped), (3, 0), "{:?}", report.warnings);
+    assert_eq!(
+        (report.created, report.skipped),
+        (3, 0),
+        "{:?}",
+        report.warnings
+    );
 
     let list = core
         .list_events_in_range("2026-03-22T00:00:00.000Z", "2026-04-20T00:00:00.000Z")
         .unwrap();
-    let got: Vec<_> = list.iter().map(|e| (e.title.as_str(), e.start_at.as_str())).collect();
+    let got: Vec<_> = list
+        .iter()
+        .map(|e| (e.title.as_str(), e.start_at.as_str()))
+        .collect();
     assert_eq!(
         got,
         [
@@ -404,7 +522,10 @@ fn imports_google_calendar_sample() {
         ]
     );
     let series = &list[0];
-    assert_eq!(series.description_md, "Kurzer Abgleich\nmit dem Team, ohne Folien");
+    assert_eq!(
+        series.description_md,
+        "Kurzer Abgleich\nmit dem Team, ohne Folien"
+    );
     assert_eq!(series.location, "Raum 4, 2. OG");
     assert_eq!(series.reminder_minutes, Some(10));
 
@@ -433,7 +554,10 @@ fn imports_google_calendar_sample() {
         .db
         .read(|c| Ok(c.query_row("SELECT count(*) FROM events", [], |r| r.get(0))?))
         .unwrap();
-    assert_eq!(count, 4, "Master + Override + 2 weitere Termine, keine Duplikate");
+    assert_eq!(
+        count, 4,
+        "Master + Override + 2 weitere Termine, keine Duplikate"
+    );
 }
 
 #[test]
@@ -445,27 +569,52 @@ fn imports_outlook_sample_with_fallbacks() {
     assert_eq!(report.created, 3, "{:?}", report.warnings);
     assert_eq!(report.skipped, 1, "Termin ohne DTSTART wird übersprungen");
     assert!(report.warnings.iter().any(|w| w.contains("ohne DTSTART")));
-    assert!(report.warnings.iter().any(|w| w.contains("Erster Montag im Monat")));
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.contains("Erster Montag im Monat")));
 
     let jan = core
         .list_events_in_range("2026-01-01T00:00:00.000Z", "2026-02-01T00:00:00.000Z")
         .unwrap();
-    let got: Vec<_> = jan.iter().map(|e| (e.title.as_str(), e.start_at.as_str(), e.end_at.as_str())).collect();
+    let got: Vec<_> = jan
+        .iter()
+        .map(|e| (e.title.as_str(), e.start_at.as_str(), e.end_at.as_str()))
+        .collect();
     assert_eq!(
         got,
         [
-            ("Erster Montag im Monat", "2026-01-05T09:00:00.000Z", "2026-01-05T09:30:00.000Z"),
-            ("Quartalsplanung", "2026-01-15T12:00:00.000Z", "2026-01-15T14:00:00.000Z"),
-            ("Schwebender Termin mit Dauer", "2026-01-20T07:00:00.000Z", "2026-01-20T08:30:00.000Z"),
+            (
+                "Erster Montag im Monat",
+                "2026-01-05T09:00:00.000Z",
+                "2026-01-05T09:30:00.000Z"
+            ),
+            (
+                "Quartalsplanung",
+                "2026-01-15T12:00:00.000Z",
+                "2026-01-15T14:00:00.000Z"
+            ),
+            (
+                "Schwebender Termin mit Dauer",
+                "2026-01-20T07:00:00.000Z",
+                "2026-01-20T08:30:00.000Z"
+            ),
         ]
     );
-    assert!(!jan[0].is_recurring, "nicht unterstützte RRULE → Einzeltermin");
+    assert!(
+        !jan[0].is_recurring,
+        "nicht unterstützte RRULE → Einzeltermin"
+    );
 }
 
 #[test]
 fn export_import_roundtrip_preserves_series_exceptions_and_overrides() {
     let (_d, source) = open();
-    let mut i = input("Stand-up", "2026-03-23T08:00:00.000Z", "2026-03-23T08:30:00.000Z");
+    let mut i = input(
+        "Stand-up",
+        "2026-03-23T08:00:00.000Z",
+        "2026-03-23T08:30:00.000Z",
+    );
     i.recurrence_rrule = Some("FREQ=WEEKLY;BYDAY=MO;COUNT=6".into());
     i.reminder_minutes = Some(15);
     i.color = Some("#EF4444".into());
@@ -474,11 +623,24 @@ fn export_import_roundtrip_preserves_series_exceptions_and_overrides() {
     source
         .delete_event(&id, EventScope::This, Some("2026-04-06T07:00:00.000Z"))
         .unwrap();
-    let moved = input("Stand-up (später)", "2026-04-13T10:00:00.000Z", "2026-04-13T10:30:00.000Z");
+    let moved = input(
+        "Stand-up (später)",
+        "2026-04-13T10:00:00.000Z",
+        "2026-04-13T10:30:00.000Z",
+    );
     source
-        .update_event(&id, &moved, EventScope::This, Some("2026-04-13T07:00:00.000Z"))
+        .update_event(
+            &id,
+            &moved,
+            EventScope::This,
+            Some("2026-04-13T07:00:00.000Z"),
+        )
         .unwrap();
-    let mut allday = input("Urlaub", "2026-07-19T22:00:00.000Z", "2026-07-22T22:00:00.000Z");
+    let mut allday = input(
+        "Urlaub",
+        "2026-07-19T22:00:00.000Z",
+        "2026-07-22T22:00:00.000Z",
+    );
     allday.is_all_day = true;
     source.create_event(&allday).unwrap();
 
@@ -494,23 +656,46 @@ fn export_import_roundtrip_preserves_series_exceptions_and_overrides() {
     let report = target
         .import_ics(&text, "Europe/Berlin", IcsDuplicates::Skip)
         .unwrap();
-    assert_eq!((report.created, report.skipped), (2, 0), "{:?}", report.warnings);
+    assert_eq!(
+        (report.created, report.skipped),
+        (2, 0),
+        "{:?}",
+        report.warnings
+    );
 
     let range = ("2026-03-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z");
     let a = source.list_events_in_range(range.0, range.1).unwrap();
     let b = target.list_events_in_range(range.0, range.1).unwrap();
     let key = |e: &super::models::EventSummary| {
-        (e.title.clone(), e.start_at.clone(), e.end_at.clone(), e.color.clone(), e.reminder_minutes, e.description_md.clone())
+        (
+            e.title.clone(),
+            e.start_at.clone(),
+            e.end_at.clone(),
+            e.color.clone(),
+            e.reminder_minutes,
+            e.description_md.clone(),
+        )
     };
-    assert_eq!(a.iter().map(key).collect::<Vec<_>>(), b.iter().map(key).collect::<Vec<_>>());
-    assert_eq!(a.len(), 6, "COUNT=6 minus Ausnahme (Override ersetzt, nicht addiert) + Urlaub");
+    assert_eq!(
+        a.iter().map(key).collect::<Vec<_>>(),
+        b.iter().map(key).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        a.len(),
+        6,
+        "COUNT=6 minus Ausnahme (Override ersetzt, nicht addiert) + Urlaub"
+    );
 }
 
 #[test]
 fn oversized_or_garbage_input_is_rejected_gracefully() {
     let (_d, core) = open();
     let report = core
-        .import_ics("das ist keine ICS-Datei", "Europe/Berlin", IcsDuplicates::Skip)
+        .import_ics(
+            "das ist keine ICS-Datei",
+            "Europe/Berlin",
+            IcsDuplicates::Skip,
+        )
         .unwrap();
     assert_eq!((report.created, report.skipped), (0, 0));
     assert!(core

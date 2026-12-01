@@ -48,7 +48,8 @@ pub struct ReminderRow {
     pub item_at: Option<String>,
 }
 
-const SELECT: &str = "SELECT r.id, r.item_type, r.item_id, r.trigger_at, r.offset_minutes, r.status,
+const SELECT: &str =
+    "SELECT r.id, r.item_type, r.item_id, r.trigger_at, r.offset_minutes, r.status,
         COALESCE(t.title, e.title, '') AS title, COALESCE(t.due_at, e.start_at) AS item_at
      FROM reminders r
      LEFT JOIN tasks  t ON r.item_type = 'task'  AND t.id = r.item_id
@@ -149,12 +150,21 @@ pub fn set_status(
 ) -> CoreResult<()> {
     let now = now_utc_iso();
     let fired_at = (status == RawStatus::Fired).then(|| now.clone());
-    let snoozed_until = (status == RawStatus::Snoozed).then(|| trigger_at.map(str::to_string)).flatten();
+    let snoozed_until = (status == RawStatus::Snoozed)
+        .then(|| trigger_at.map(str::to_string))
+        .flatten();
     let changed = tx.execute(
         "UPDATE reminders SET status = ?2, trigger_at = COALESCE(?3, trigger_at),
              snoozed_until = ?4, fired_at = COALESCE(?5, fired_at), updated_at = ?6
          WHERE id = ?1",
-        params![id, status.as_str(), trigger_at, snoozed_until, fired_at, now],
+        params![
+            id,
+            status.as_str(),
+            trigger_at,
+            snoozed_until,
+            fired_at,
+            now
+        ],
     )?;
     if changed == 0 {
         return Err(CoreError::NotFound(format!("Erinnerung {id}")));

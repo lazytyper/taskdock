@@ -52,7 +52,11 @@ fn to_input(
     is_override: bool,
     warnings: &mut Vec<String>,
 ) -> Result<(ValidInput, Vec<DateTime<Utc>>), String> {
-    let label = if ev.summary.is_empty() { "(ohne Titel)" } else { ev.summary.as_str() };
+    let label = if ev.summary.is_empty() {
+        "(ohne Titel)"
+    } else {
+        ev.summary.as_str()
+    };
     let Some(start_time) = ev.start.as_ref() else {
         return Err(format!("„{label}“ ohne DTSTART übersprungen"));
     };
@@ -85,13 +89,13 @@ fn to_input(
             None => {}
         }
     }
-    let exdates = ev
-        .exdates
-        .iter()
-        .map(|t| t.resolve(tz, warnings))
-        .collect();
+    let exdates = ev.exdates.iter().map(|t| t.resolve(tz, warnings)).collect();
     let input = UpsertEventInput {
-        title: if ev.summary.trim().is_empty() { "(ohne Titel)".into() } else { ev.summary.clone() },
+        title: if ev.summary.trim().is_empty() {
+            "(ohne Titel)".into()
+        } else {
+            ev.summary.clone()
+        },
         description_md: ev.description.clone(),
         location: ev.location.clone(),
         category_id: None,
@@ -118,12 +122,18 @@ impl AppCore {
         duplicates: IcsDuplicates,
     ) -> CoreResult<IcsImportReport> {
         if text.len() > MAX_ICS_BYTES {
-            return Err(CoreError::validation("file", "ICS-Datei ist zu groß (maximal 10 MB)"));
+            return Err(CoreError::validation(
+                "file",
+                "ICS-Datei ist zu groß (maximal 10 MB)",
+            ));
         }
         let default_tz = engine::parse_tz(default_timezone)?;
         let parsed = ics::parse(text);
         if parsed.events.len() > MAX_ICS_EVENTS {
-            return Err(CoreError::validation("file", "Zu viele Termine in der ICS-Datei"));
+            return Err(CoreError::validation(
+                "file",
+                "Zu viele Termine in der ICS-Datei",
+            ));
         }
         let mut report = IcsImportReport {
             warnings: parsed.warnings,
@@ -255,7 +265,11 @@ fn import_override(
         return Ok(());
     }
     let master_tz = engine::parse_tz(&master.timezone)?;
-    let Some(slot) = ev.recurrence_id.as_ref().map(|t| t.resolve(master_tz, warnings)) else {
+    let Some(slot) = ev
+        .recurrence_id
+        .as_ref()
+        .map(|t| t.resolve(master_tz, warnings))
+    else {
         return Ok(());
     };
     match to_input(ev, default_tz, true, warnings) {
@@ -276,16 +290,21 @@ fn rows_to_ics(rows: &[EventRow]) -> CoreResult<Vec<IcsOut>> {
         .map(|r| {
             (
                 r.id.as_str(),
-                r.ical_uid.clone().unwrap_or_else(|| format!("{}@taskdock", r.id)),
+                r.ical_uid
+                    .clone()
+                    .unwrap_or_else(|| format!("{}@taskdock", r.id)),
             )
         })
         .collect();
-    let slots_by_master: HashMap<&str, HashSet<&str>> = rows.iter().fold(HashMap::new(), |mut acc, r| {
-        if let (Some(series), Some(slot)) = (&r.series_id, &r.original_start_at) {
-            acc.entry(series.as_str()).or_default().insert(slot.as_str());
-        }
-        acc
-    });
+    let slots_by_master: HashMap<&str, HashSet<&str>> =
+        rows.iter().fold(HashMap::new(), |mut acc, r| {
+            if let (Some(series), Some(slot)) = (&r.series_id, &r.original_start_at) {
+                acc.entry(series.as_str())
+                    .or_default()
+                    .insert(slot.as_str());
+            }
+            acc
+        });
 
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
@@ -293,7 +312,10 @@ fn rows_to_ics(rows: &[EventRow]) -> CoreResult<Vec<IcsOut>> {
         let start = super::events_service::parse_iso("start_at", &row.start_at)?;
         let end = super::events_service::parse_iso("end_at", &row.end_at)?;
         let uid = match &row.series_id {
-            Some(master) => uid_of.get(master.as_str()).cloned().unwrap_or_else(|| uid_of[row.id.as_str()].clone()),
+            Some(master) => uid_of
+                .get(master.as_str())
+                .cloned()
+                .unwrap_or_else(|| uid_of[row.id.as_str()].clone()),
             None => uid_of[row.id.as_str()].clone(),
         };
         let recurrence_id = row

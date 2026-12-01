@@ -266,9 +266,7 @@ impl AppCore {
     /// Nächster Auslösezeitpunkt (ab App-Start) für die Schlafzeit des Schedulers.
     pub fn next_reminder_trigger(&self) -> CoreResult<Option<DateTime<Utc>>> {
         let from = iso(self.reminders.started_at);
-        let next = self
-            .db
-            .read(|c| reminders_repo::next_trigger(c, &from))?;
+        let next = self.db.read(|c| reminders_repo::next_trigger(c, &from))?;
         Ok(next.as_deref().and_then(parse))
     }
 
@@ -281,7 +279,9 @@ impl AppCore {
         let row = self.db.write(|tx| {
             let existing = reminders_repo::get(tx, id)?;
             if existing.status == RawStatus::Dismissed {
-                return Err(CoreError::Conflict("Erinnerung wurde bereits quittiert".into()));
+                return Err(CoreError::Conflict(
+                    "Erinnerung wurde bereits quittiert".into(),
+                ));
             }
             reminders_repo::set_status(tx, id, RawStatus::Snoozed, Some(&until))?;
             reminders_repo::get(tx, id)
@@ -381,17 +381,26 @@ mod tests {
         assert!(!waker.wait(StdDuration::from_millis(5)));
         waker.notify();
         assert!(waker.wait(StdDuration::from_secs(5)));
-        assert!(!waker.wait(StdDuration::from_millis(5)), "Flag wird verbraucht");
+        assert!(
+            !waker.wait(StdDuration::from_millis(5)),
+            "Flag wird verbraucht"
+        );
     }
 
     #[test]
     fn texts_are_localised() {
-        let r = dto("Zahnarzt", Some("2030-05-18T07:30:00.000Z"), ItemType::Event);
+        let r = dto(
+            "Zahnarzt",
+            Some("2030-05-18T07:30:00.000Z"),
+            ItemType::Event,
+        );
         let (title, body) = notification_text(Locale::De, &r);
         assert_eq!(title, "Zahnarzt");
         assert!(body.starts_with("Beginnt am 18.05. um "), "{body}");
         let task = dto("Steuer", Some("2030-05-18T07:30:00.000Z"), ItemType::Task);
-        assert!(notification_text(Locale::En, &task).1.starts_with("Due on 18/05 at "));
+        assert!(notification_text(Locale::En, &task)
+            .1
+            .starts_with("Due on 18/05 at "));
         let (t, b) = missed_summary_text(Locale::De, &[r.clone(), task.clone()]);
         assert_eq!(t, "2 verpasste Erinnerungen");
         assert_eq!(b, "Zahnarzt · Steuer");

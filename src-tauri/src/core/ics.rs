@@ -206,7 +206,9 @@ fn parse_time(prop: &Property, warnings: &mut Vec<String>) -> Vec<IcsTime> {
         .filter_map(|raw| {
             let raw = raw.trim();
             let parsed = if is_date || raw.len() == 8 {
-                NaiveDate::parse_from_str(raw, "%Y%m%d").ok().map(IcsTime::Date)
+                NaiveDate::parse_from_str(raw, "%Y%m%d")
+                    .ok()
+                    .map(IcsTime::Date)
             } else if let Some(utc) = raw.strip_suffix('Z') {
                 NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S")
                     .ok()
@@ -277,7 +279,8 @@ pub fn parse(text: &str) -> IcsParse {
             continue;
         }
         let Some(prop) = parse_property(&line) else {
-            out.warnings.push(format!("Zeile ohne Doppelpunkt ignoriert: {line}"));
+            out.warnings
+                .push(format!("Zeile ohne Doppelpunkt ignoriert: {line}"));
             continue;
         };
         let value_upper = prop.value.trim().to_ascii_uppercase();
@@ -319,7 +322,9 @@ pub fn parse(text: &str) -> IcsParse {
         let Some(ev) = event.as_mut() else { continue };
         if in_alarm {
             if prop.name == "TRIGGER" && prop.param("VALUE").is_none_or(|v| v == "DURATION") {
-                let related_end = prop.param("RELATED").is_some_and(|r| r.eq_ignore_ascii_case("END"));
+                let related_end = prop
+                    .param("RELATED")
+                    .is_some_and(|r| r.eq_ignore_ascii_case("END"));
                 match parse_duration(&prop.value) {
                     Some(d) if d <= Duration::zero() && !related_end => {
                         let minutes = u32::try_from(-d.num_minutes()).unwrap_or(0);
@@ -348,7 +353,10 @@ pub fn parse(text: &str) -> IcsParse {
             "STATUS" => ev.status = Some(prop.value.trim().to_ascii_uppercase()),
             "X-TASKDOCK-COLOR" | "COLOR" => {
                 let v = prop.value.trim();
-                if v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+                if v.len() == 7
+                    && v.starts_with('#')
+                    && v[1..].chars().all(|c| c.is_ascii_hexdigit())
+                {
                     ev.color = Some(v.to_ascii_uppercase());
                 }
             }
@@ -356,10 +364,12 @@ pub fn parse(text: &str) -> IcsParse {
         }
     }
     if event.is_some() {
-        out.warnings.push("Unvollständiges VEVENT am Dateiende verworfen".into());
+        out.warnings
+            .push("Unvollständiges VEVENT am Dateiende verworfen".into());
     }
     for name in skipped.into_iter().filter(|n| n != "VTIMEZONE") {
-        out.warnings.push(format!("Komponente {name} wird nicht importiert"));
+        out.warnings
+            .push(format!("Komponente {name} wird nicht importiert"));
     }
     out
 }
@@ -433,9 +443,9 @@ fn date_text(dt: DateTime<Utc>, tz: Tz) -> String {
 fn trigger_text(minutes: u32) -> String {
     if minutes == 0 {
         "PT0S".into()
-    } else if minutes % (60 * 24) == 0 {
+    } else if minutes.is_multiple_of(60 * 24) {
         format!("-P{}D", minutes / (60 * 24))
-    } else if minutes % 60 == 0 {
+    } else if minutes.is_multiple_of(60) {
         format!("-PT{}H", minutes / 60)
     } else {
         format!("-PT{minutes}M")
@@ -448,7 +458,11 @@ fn time_property(name: &str, at: DateTime<Utc>, event: &IcsOut, floating_tzid: b
     if event.all_day {
         format!("{name};VALUE=DATE:{}", date_text(at, event.tz))
     } else if floating_tzid {
-        format!("{name};TZID={}:{}", event.tz.name(), local_text(at, event.tz))
+        format!(
+            "{name};TZID={}:{}",
+            event.tz.name(),
+            local_text(at, event.tz)
+        )
     } else {
         format!("{name}:{}", utc_text(at))
     }
@@ -477,7 +491,10 @@ pub fn export(events: &[IcsOut]) -> String {
         fold(&time_property("DTEND", ev.end, ev, zoned), &mut out);
         fold(&format!("SUMMARY:{}", escape(&ev.summary)), &mut out);
         if !ev.description.is_empty() {
-            fold(&format!("DESCRIPTION:{}", escape(&ev.description)), &mut out);
+            fold(
+                &format!("DESCRIPTION:{}", escape(&ev.description)),
+                &mut out,
+            );
         }
         if !ev.location.is_empty() {
             fold(&format!("LOCATION:{}", escape(&ev.location)), &mut out);
@@ -580,12 +597,19 @@ mod tests {
         assert!(text.contains("SUMMARY:Äußerst\\; wichtig\\, Termin\r\n"));
         assert!(text.contains("DTSTART;TZID=Europe/Berlin:20260518T093000\r\n"));
         assert!(text.contains("EXDATE;TZID=Europe/Berlin:20260525T093000\r\n"));
-        assert!(text.contains("TRIGGER:-PT90M\r\n") || text.contains("TRIGGER:-PT1H30M\r\n") || text.contains("TRIGGER:-PT90M"));
+        assert!(
+            text.contains("TRIGGER:-PT90M\r\n")
+                || text.contains("TRIGGER:-PT1H30M\r\n")
+                || text.contains("TRIGGER:-PT90M")
+        );
         for line in text.split("\r\n") {
             assert!(line.len() <= 75, "zu lang: {line}");
         }
         let back = parse(&text);
-        assert_eq!(back.events[0].description, format!("{}\nzweite Zeile", "a".repeat(200)));
+        assert_eq!(
+            back.events[0].description,
+            format!("{}\nzweite Zeile", "a".repeat(200))
+        );
         assert_eq!(back.events[0].alarm_minutes, Some(90));
     }
 }

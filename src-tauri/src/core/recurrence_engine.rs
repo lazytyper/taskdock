@@ -141,7 +141,9 @@ impl RRule {
                         "WEEKLY" => Freq::Weekly,
                         "MONTHLY" => Freq::Monthly,
                         "YEARLY" => Freq::Yearly,
-                        other => return Err(invalid(format!("FREQ={other} wird nicht unterstützt"))),
+                        other => {
+                            return Err(invalid(format!("FREQ={other} wird nicht unterstützt")))
+                        }
                     });
                 }
                 "INTERVAL" => {
@@ -230,7 +232,8 @@ impl RRule {
         {
             return Err(invalid("Ordinale BYDAY-Werte bei YEARLY erfordern BYMONTH"));
         }
-        rule.by_day.sort_by_key(|d| (d.ordinal, d.weekday.num_days_from_monday()));
+        rule.by_day
+            .sort_by_key(|d| (d.ordinal, d.weekday.num_days_from_monday()));
         rule.by_day.dedup();
         rule.by_monthday.sort_unstable();
         rule.by_monthday.dedup();
@@ -302,7 +305,11 @@ impl RRule {
 // ---------------------------------------------------------------------------
 
 fn days_in_month(year: i32, month: u32) -> u32 {
-    let (ny, nm) = if month == 12 { (year + 1, 1) } else { (year, month + 1) };
+    let (ny, nm) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
     NaiveDate::from_ymd_opt(ny, nm, 1)
         .and_then(|d| d.pred_opt())
         .map_or(28, |d| d.day())
@@ -353,7 +360,8 @@ fn month_days(
         for b in by_day {
             let matching: Vec<u32> = (1..=dim)
                 .filter(|d| {
-                    NaiveDate::from_ymd_opt(year, month, *d).is_some_and(|x| x.weekday() == b.weekday)
+                    NaiveDate::from_ymd_opt(year, month, *d)
+                        .is_some_and(|x| x.weekday() == b.weekday)
                 })
                 .collect();
             match b.ordinal {
@@ -425,7 +433,11 @@ impl<'a> DayGenerator<'a> {
             if !r.by_monthday.is_empty() {
                 let dim = i32::try_from(days_in_month(date.year(), date.month())).unwrap_or(31);
                 let day = i32::try_from(date.day()).unwrap_or(0);
-                if !r.by_monthday.iter().any(|n| *n == day || *n == day - dim - 1) {
+                if !r
+                    .by_monthday
+                    .iter()
+                    .any(|n| *n == day || *n == day - dim - 1)
+                {
                     return false;
                 }
             }
@@ -472,7 +484,13 @@ impl<'a> DayGenerator<'a> {
                     r.by_month.clone()
                 };
                 for m in months {
-                    dates.extend(month_days(year, m, &r.by_monthday, &r.by_day, self.dtstart.day()));
+                    dates.extend(month_days(
+                        year,
+                        m,
+                        &r.by_monthday,
+                        &r.by_day,
+                        self.dtstart.day(),
+                    ));
                 }
             }
         }
@@ -521,8 +539,7 @@ fn first_period(rule: &RRule, dtstart: NaiveDate, from: NaiveDate) -> i64 {
         Freq::Daily => (from - dtstart).num_days() / step,
         Freq::Weekly => (from - dtstart).num_days() / 7 / step,
         Freq::Monthly => {
-            let months = i64::from(from.year() - dtstart.year()) * 12
-                + i64::from(from.month())
+            let months = i64::from(from.year() - dtstart.year()) * 12 + i64::from(from.month())
                 - i64::from(dtstart.month());
             months / step
         }
@@ -615,10 +632,19 @@ impl Series {
 
     /// Instanzen mit Beginn in `[from, to)`; Ausnahmen sind bereits entfernt.
     /// `limit` begrenzt die Anzahl als Schutz vor Endlosregeln.
-    pub fn starts_in(&self, from: DateTime<Utc>, to: DateTime<Utc>, limit: usize) -> Vec<Occurrence> {
+    pub fn starts_in(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+        limit: usize,
+    ) -> Vec<Occurrence> {
         let dtstart = self.start.with_timezone(&self.tz).date_naive();
-        let from_local = (from - Duration::days(2)).with_timezone(&self.tz).date_naive();
-        let to_local = (to + Duration::days(2)).with_timezone(&self.tz).date_naive();
+        let from_local = (from - Duration::days(2))
+            .with_timezone(&self.tz)
+            .date_naive();
+        let to_local = (to + Duration::days(2))
+            .with_timezone(&self.tz)
+            .date_naive();
         let first = first_period(&self.rule, dtstart, from_local);
         let mut out = Vec::new();
         for date in DayGenerator::new(&self.rule, dtstart, first) {
@@ -643,7 +669,12 @@ impl Series {
     }
 
     /// Instanzen, die `[from, to)` zeitlich überschneiden.
-    pub fn overlapping(&self, from: DateTime<Utc>, to: DateTime<Utc>, limit: usize) -> Vec<Occurrence> {
+    pub fn overlapping(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+        limit: usize,
+    ) -> Vec<Occurrence> {
         let lookback = (self.end - self.start) + Duration::days(1);
         self.starts_in(from - lookback, to, limit)
             .into_iter()
@@ -697,7 +728,12 @@ mod tests {
     fn local_times(s: &Series, from: &str, to: &str) -> Vec<String> {
         s.starts_in(utc(from), utc(to), 1000)
             .into_iter()
-            .map(|o| o.start.with_timezone(&s.tz).format("%Y-%m-%d %H:%M").to_string())
+            .map(|o| {
+                o.start
+                    .with_timezone(&s.tz)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            })
             .collect()
     }
 
@@ -730,10 +766,19 @@ mod tests {
         let times = local_times(&s, "2026-03-27T00:00:00Z", "2026-03-31T00:00:00Z");
         assert_eq!(
             times,
-            ["2026-03-27 09:00", "2026-03-28 09:00", "2026-03-29 09:00", "2026-03-30 09:00"]
+            [
+                "2026-03-27 09:00",
+                "2026-03-28 09:00",
+                "2026-03-29 09:00",
+                "2026-03-30 09:00"
+            ]
         );
         let occ = s.starts_in(utc("2026-03-30T00:00:00Z"), utc("2026-03-31T00:00:00Z"), 10);
-        assert_eq!(occ[0].start, utc("2026-03-30T07:00:00Z"), "09:00 CEST = 07:00Z");
+        assert_eq!(
+            occ[0].start,
+            utc("2026-03-30T07:00:00Z"),
+            "09:00 CEST = 07:00Z"
+        );
         assert_eq!(occ[0].end - occ[0].start, Duration::hours(1));
     }
 
@@ -747,7 +792,10 @@ mod tests {
             false,
         );
         let times = local_times(&s, "2026-10-20T00:00:00Z", "2026-11-10T00:00:00Z");
-        assert_eq!(times, ["2026-10-20 09:00", "2026-10-27 09:00", "2026-11-03 09:00"]);
+        assert_eq!(
+            times,
+            ["2026-10-20 09:00", "2026-10-27 09:00", "2026-11-03 09:00"]
+        );
     }
 
     #[test]
@@ -797,7 +845,10 @@ mod tests {
             false,
         );
         let times = local_times(&s, "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z");
-        assert_eq!(times, ["2026-01-31 09:00", "2026-03-31 09:00", "2026-05-31 09:00"]);
+        assert_eq!(
+            times,
+            ["2026-01-31 09:00", "2026-03-31 09:00", "2026-05-31 09:00"]
+        );
 
         let last = series(
             "FREQ=MONTHLY;BYMONTHDAY=-1",
@@ -809,7 +860,12 @@ mod tests {
         let times = local_times(&last, "2026-01-01T00:00:00Z", "2026-05-01T00:00:00Z");
         assert_eq!(
             times,
-            ["2026-01-31 09:00", "2026-02-28 09:00", "2026-03-31 09:00", "2026-04-30 09:00"]
+            [
+                "2026-01-31 09:00",
+                "2026-02-28 09:00",
+                "2026-03-31 09:00",
+                "2026-04-30 09:00"
+            ]
         );
     }
 
@@ -826,7 +882,12 @@ mod tests {
         let times = local_times(&s, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z");
         assert_eq!(
             times,
-            ["2026-01-13 09:00", "2026-01-30 09:00", "2026-02-10 09:00", "2026-02-27 09:00"]
+            [
+                "2026-01-13 09:00",
+                "2026-01-30 09:00",
+                "2026-02-10 09:00",
+                "2026-02-27 09:00"
+            ]
         );
     }
 
@@ -840,7 +901,10 @@ mod tests {
             false,
         );
         let times = local_times(&s, "2024-01-01T00:00:00Z", "2033-01-01T00:00:00Z");
-        assert_eq!(times, ["2024-02-29 09:00", "2028-02-29 09:00", "2032-02-29 09:00"]);
+        assert_eq!(
+            times,
+            ["2024-02-29 09:00", "2028-02-29 09:00", "2032-02-29 09:00"]
+        );
     }
 
     #[test]
@@ -852,11 +916,17 @@ mod tests {
             "Europe/Berlin",
             false,
         );
-        assert_eq!(local_times(&s, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z").len(), 4);
+        assert_eq!(
+            local_times(&s, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z").len(),
+            4
+        );
         // Ausnahme reduziert COUNT nicht (RFC 5545).
         s.exceptions.push(utc("2026-06-02T08:00:00Z"));
         let times = local_times(&s, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z");
-        assert_eq!(times, ["2026-06-01 10:00", "2026-06-03 10:00", "2026-06-04 10:00"]);
+        assert_eq!(
+            times,
+            ["2026-06-01 10:00", "2026-06-03 10:00", "2026-06-04 10:00"]
+        );
 
         let until = series(
             "FREQ=DAILY;UNTIL=20260603",
@@ -865,7 +935,10 @@ mod tests {
             "Europe/Berlin",
             false,
         );
-        assert_eq!(local_times(&until, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z").len(), 3);
+        assert_eq!(
+            local_times(&until, "2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z").len(),
+            3
+        );
     }
 
     #[test]
@@ -879,7 +952,11 @@ mod tests {
         );
         let occ = s.starts_in(utc("2026-03-29T00:00:00Z"), utc("2026-04-02T00:00:00Z"), 10);
         assert_eq!(occ.len(), 1);
-        assert_eq!(occ[0].start, utc("2026-03-29T22:00:00Z"), "30.03. 00:00 CEST");
+        assert_eq!(
+            occ[0].start,
+            utc("2026-03-29T22:00:00Z"),
+            "30.03. 00:00 CEST"
+        );
         assert_eq!(occ[0].end, utc("2026-03-31T22:00:00Z"), "01.04. 00:00 CEST");
     }
 
@@ -906,7 +983,11 @@ mod tests {
             "UTC",
             false,
         );
-        let hits = s.starts_in(utc("2035-01-01T00:00:00Z"), utc("2035-01-10T00:00:00Z"), 100);
+        let hits = s.starts_in(
+            utc("2035-01-01T00:00:00Z"),
+            utc("2035-01-10T00:00:00Z"),
+            100,
+        );
         assert!(!hits.is_empty());
         let days = (hits[0].start - s.start).num_days();
         assert_eq!(days % 3, 0);
@@ -921,7 +1002,9 @@ mod tests {
             "UTC",
             false,
         );
-        let next = s.next_start_at_or_after(utc("2026-03-16T00:00:00Z")).unwrap();
+        let next = s
+            .next_start_at_or_after(utc("2026-03-16T00:00:00Z"))
+            .unwrap();
         assert_eq!(next.start, utc("2026-04-15T09:00:00Z"));
         let none = series(
             "FREQ=DAILY;COUNT=2",
@@ -930,7 +1013,9 @@ mod tests {
             "UTC",
             false,
         );
-        assert!(none.next_start_at_or_after(utc("2026-02-01T00:00:00Z")).is_none());
+        assert!(none
+            .next_start_at_or_after(utc("2026-02-01T00:00:00Z"))
+            .is_none());
     }
 
     #[test]
@@ -938,7 +1023,11 @@ mod tests {
         let tz = parse_tz("Europe/Berlin").unwrap();
         let at = utc("2026-03-28T08:00:00Z"); // 09:00 CET
         let shifted = shift_wall(tz, at, Duration::days(2));
-        assert_eq!(shifted, utc("2026-03-30T07:00:00Z"), "weiter 09:00 Ortszeit");
+        assert_eq!(
+            shifted,
+            utc("2026-03-30T07:00:00Z"),
+            "weiter 09:00 Ortszeit"
+        );
         assert_eq!(wall_delta(tz, at, shifted), Duration::days(2));
     }
 }
