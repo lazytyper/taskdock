@@ -13,9 +13,10 @@ use tracing_subscriber::EnvFilter;
 mod reminder_worker;
 
 use crate::commands;
-use crate::core::desktop::capabilities::FeatureSupport;
+use crate::core::desktop::capabilities::{DisplayServer, FeatureSupport};
 use crate::core::desktop::cli::{self, CliAction, CliRequest};
 use crate::core::desktop::status::DesktopStatus;
+use crate::core::desktop::webview_compat;
 use crate::core::settings::SettingsPatch;
 use crate::core::AppCore;
 
@@ -72,10 +73,50 @@ pub fn status(app: &AppHandle) -> DesktopStatus {
     }
 }
 
+fn apply_webview_compat(capabilities: &crate::core::desktop::capabilities::DesktopCapabilities) {
+    let actions = webview_compat::plan(capabilities.display_server, |key| std::env::var(key).ok());
+    if actions.is_empty() {
+        return;
+    }
+    webview_compat::apply(&actions);
+    let nvidia = platform::nvidia_likely();
+    for action in &actions {
+        tracing::info!(
+            key = action.key,
+            value = action.value,
+            reason = action.reason,
+            nvidia_likely = nvidia,
+            "WebView-Kompatibilität gesetzt"
+        );
+    }
+}
+
+fn print_startup_failure(err: &tauri::Error, display_server: DisplayServer) {
+    tracing::error!(%err, "TaskDock konnte nicht gestartet werden");
+    eprintln!("error: TaskDock konnte nicht gestartet werden: {err}");
+    if matches!(
+        display_server,
+        DisplayServer::Wayland | DisplayServer::Xwayland
+    ) {
+        eprintln!(
+            "Hinweis: Unter Wayland beendet WebKitGTK bei manchen GPU-Treibern (v. a. NVIDIA)\n\
+             die App abrupt (oft „Gdk-Message: Error 71 …“). Vite meldet dann fälschlich\n\
+             „The service is no longer running“ (esbuild) – das ist eine Folge, kein Frontend-Fehler.\n\
+             Erneut versuchen mit:\n\
+               __NV_DISABLE_EXPLICIT_SYNC=1 pnpm tauri:dev\n\
+             oder:\n\
+               WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev"
+        );
+    }
+}
+
 pub fn run() {
     init_tracing();
     let capabilities = platform::detect_capabilities();
     tracing::info!(display_server = ?capabilities.display_server, "Desktop-Sitzung erkannt");
+    // Vor Builder/WebView: Wayland-/NVIDIA-Workarounds (sonst stirbt der Prozess oft still).
+    apply_webview_compat(&capabilities);
+    let display_server = capabilities.display_server;
     let startup = cli::parse_args(std::env::args());
     let specta = commands::specta_builder();
 
@@ -105,7 +146,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     }
 
-    let app = builder
+    let app = match builder
         .manage(DesktopState::new(capabilities))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
@@ -142,7 +183,13 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("TaskDock konnte nicht gestartet werden");
+    {
+        Ok(app) => app,
+        Err(err) => {
+            print_startup_failure(&err, display_server);
+            std::process::exit(1);
+        }
+    };
 
     app.run(|app, event| {
         if let RunEvent::ExitRequested { .. } = event {

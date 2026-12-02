@@ -6,4 +6,5 @@ pub mod cli;
 pub mod geometry;
 pub mod shortcuts;
 pub mod status;
+pub mod webview_compat;
 pub mod window_settings;

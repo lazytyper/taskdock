@@ -62,7 +62,7 @@ sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
   libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-Unter Wayland kann es bei manchen GPU-Treibern zu leeren/weißen Fenstern kommen; dann hilft `WEBKIT_DISABLE_DMABUF_RENDERER=1 taskdock`.
+Unter Wayland setzt TaskDock automatisch `__NV_DISABLE_EXPLICIT_SYNC=1` (soweit nicht schon gesetzt), damit WebKitGTK nicht mit `Gdk-Message: Error 71 (Protocol error)` abstürzt – sonst reißt `pnpm tauri dev` Vite mit und meldet irreführend `The service is no longer running` (vite:esbuild). Bei leeren/weißen Fenstern oder wenn der Absturz trotzdem kommt: `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev`. Automatik abschalten: `TASKDOCK_WEBVIEW_NATIVE=1`.
 
 Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` und `sudo dnf group install "c-development"`.
 Arch: `sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool`.
@@ -86,14 +86,15 @@ git clone https://github.com/lazytyper/taskdock.git
 cd taskdock
 corepack enable          # stellt pnpm bereit
 pnpm install             # installiert Frontend-Abhängigkeiten und kompiliert die i18n-Messages
-pnpm tauri dev           # startet Vite (Port 1420) und die Desktop-App mit Hot-Reload
+pnpm tauri:dev           # startet Vite (Port 1420) und die Desktop-App mit Hot-Reload
 ```
 
 Nützliche Skripte:
 
 | Befehl | Zweck |
 |---|---|
-| `pnpm tauri dev` | App im Entwicklungsmodus |
+| `pnpm tauri:dev` | App im Entwicklungsmodus (mit klarer Diagnose bei Wayland-/WebKit-Absturz) |
+| `pnpm tauri dev` | dasselbe ohne den Diagnose-Wrapper |
 | `pnpm dev` | Nur das Frontend im Browser (ohne Backend; Daten-Ansichten zeigen dann einen Hinweis) |
 | `pnpm check` | `svelte-check` + TypeScript (strict) |
 | `pnpm test` | Frontend-Unit-Tests (Vitest) |
@@ -192,6 +193,16 @@ Die App erkennt Sitzung und Fähigkeiten zur Laufzeit (`XDG_SESSION_TYPE`, `WAYL
 | Einzelinstanz + CLI-Flags | ja | ja | ja | ja |
 
 Hinweise: **GNOME** zeigt Tray-Symbole nur mit der AppIndicator-Erweiterung; ohne Tray-Host deaktiviert TaskDock den Tray und beendet sich beim Schließen. Unter **Xwayland** (X11-Fenster in einer Wayland-Sitzung) gelten die Wayland-Einschränkungen. Die Windows- und macOS-Pfade sind gekapselt und kompilieren, wurden aber hier nicht auf echter Hardware getestet.
+
+### Troubleshooting: Vite „The service is no longer running“
+
+Diese esbuild-Meldung nach `Desktop-Sitzung erkannt display_server=Wayland` bedeutet fast immer: **die native App ist abgestürzt** (WebKitGTK/Wayland), nicht dass `settings.svelte.ts` oder `client.ts` kaputt sind. Typisches Vorbote-Log: `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display`. TaskDock setzt unter Wayland bereits `__NV_DISABLE_EXPLICIT_SYNC=1`; wenn es trotzdem scheitert:
+
+```bash
+WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev
+# oder über XWayland:
+GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev
+```
 
 ## Projektstruktur
 
