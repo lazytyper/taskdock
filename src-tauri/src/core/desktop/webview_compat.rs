@@ -108,17 +108,9 @@ mod tests {
     #[test]
     fn respects_user_overrides_and_opt_out() {
         assert!(plan_with(DisplayServer::Wayland, &[(OPT_OUT_ENV, "true")]).is_empty());
-        assert!(plan_with(
-            DisplayServer::Wayland,
-            &[(NV_EXPLICIT_SYNC_ENV, "1")]
-        )
-        .is_empty());
+        assert!(plan_with(DisplayServer::Wayland, &[(NV_EXPLICIT_SYNC_ENV, "1")]).is_empty());
         // Bereits gesetztes "0" nicht überschreiben.
-        assert!(plan_with(
-            DisplayServer::Wayland,
-            &[(NV_EXPLICIT_SYNC_ENV, "0")]
-        )
-        .is_empty());
+        assert!(plan_with(DisplayServer::Wayland, &[(NV_EXPLICIT_SYNC_ENV, "0")]).is_empty());
     }
 
     #[test]
