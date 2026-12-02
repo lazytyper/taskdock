@@ -6,6 +6,26 @@ pub fn detect_capabilities() -> DesktopCapabilities {
     capabilities::detect(std::env::consts::OS, |key| std::env::var(key).ok())
 }
 
+/// Heuristik: NVIDIA-Treiber vorhanden? Steuert den zusätzlichen DMABUF-WebKit-Workaround.
+#[cfg(target_os = "linux")]
+pub fn nvidia_likely() -> bool {
+    use std::path::Path;
+    if std::env::var_os("__NV_PRIME_RENDER_OFFLOAD").is_some()
+        || std::env::var_os("NVIDIA_DRIVER_CAPABILITIES").is_some()
+        || std::env::var_os("NVIDIA_VISIBLE_DEVICES").is_some()
+    {
+        return true;
+    }
+    Path::new("/dev/nvidia0").exists()
+        || Path::new("/proc/driver/nvidia/version").exists()
+        || Path::new("/sys/module/nvidia").exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn nvidia_likely() -> bool {
+    false
+}
+
 /// Läuft ein Tray-Host (StatusNotifierWatcher am Session-Bus)? Bei Fehlern der
 /// Abfrage wird optimistisch `true` geliefert; die Tray-Erstellung selbst entscheidet dann.
 #[cfg(target_os = "linux")]

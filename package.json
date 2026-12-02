@@ -18,7 +18,8 @@
     "test": "pnpm i18n && vitest run",
     "bindings": "cd src-tauri && cargo test --lib commands::tests::export_bindings",
     "test:rust": "cd src-tauri && cargo test --no-default-features",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:dev": "node ./scripts/tauri-dev.mjs"
   },
   "dependencies": {
     "@lucide/svelte": "^1.85.0",
