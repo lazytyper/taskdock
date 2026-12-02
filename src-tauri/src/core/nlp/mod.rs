@@ -287,16 +287,45 @@ fn is_dismissed(dismissed: &[DismissedToken], kind: TokenKind, text: &str) -> bo
         .any(|d| d.kind == kind && d.text.trim().to_lowercase() == text)
 }
 
+/// Implizite Typ-Ableitung ohne Präfix/Override.
+fn infer_item_type(spans: &[Span]) -> ItemType {
+    let mut has_range = false;
+    let mut has_action = false;
+    for span in spans {
+        match &span.value {
+            Value::Range(..) => has_range = true,
+            Value::Date(_)
+            | Value::WeekdayDate { .. }
+            | Value::Instant(_)
+            | Value::Time(_)
+            | Value::Priority(_)
+            | Value::Reminder(_)
+            | Value::Recurrence(_) => has_action = true,
+            Value::Mode(_) | Value::Tag(_) | Value::Category(_) => {}
+        }
+    }
+    if has_range {
+        ItemType::Event
+    } else if has_action {
+        ItemType::Task
+    } else {
+        // Freitext ohne Datums-/Aktionsmarker (nur optional Tags/@) → Notiz.
+        ItemType::Note
+    }
+}
+
 /// Parst die Rohzeile relativ zum lokalen Zeitpunkt `now`.
 pub fn parse(raw: &str, now: NaiveDateTime) -> ParsedCapturePreview {
-    parse_with(raw, now, &[])
+    parse_with(raw, now, &[], None)
 }
 
 /// Wie [`parse`], ignoriert aber die in `dismissed` abgewählten Chips.
+/// `type_override` erzwingt den Elementtyp (UI-Typ-Schalter) und steuert den Notiz-Modus.
 pub fn parse_with(
     raw: &str,
     now: NaiveDateTime,
     dismissed: &[DismissedToken],
+    type_override: Option<ItemType>,
 ) -> ParsedCapturePreview {
     let mut spans: Vec<Span> = Vec::new();
 
@@ -323,7 +352,9 @@ pub fn parse_with(
         .find_iter(raw)
         .map(|m| (m.start(), m.end()))
         .collect();
-    let note_mode = mode == Some(ItemType::Note);
+    // Override schlägt Präfix: der UI-Schalter steuert Extraktion (Notiz = nur Tags/@).
+    let effective_mode = type_override.or(mode);
+    let note_mode = effective_mode == Some(ItemType::Note);
 
     for ex in EXTRACTORS {
         if note_mode && !ex.in_note_mode {
@@ -366,9 +397,12 @@ pub fn parse_with(
         title = build_title(raw, &spans, &quotes);
     }
 
+    // Ohne Präfix/Override: Zeitspanne → Termin; reine Freitextzeile ohne
+    // Datums-/Aktionsmarker → Notiz; sonst Aufgabe (Architektur + Bugfix).
+    let inferred = infer_item_type(&spans);
     let mut preview = ParsedCapturePreview {
-        item_type: mode.unwrap_or(ItemType::Task),
-        explicit_type: mode.is_some(),
+        item_type: effective_mode.unwrap_or(inferred),
+        explicit_type: effective_mode.is_some(),
         title,
         tags: Vec::new(),
         category: None,
@@ -411,9 +445,6 @@ pub fn parse_with(
             Value::Range(a, b) => {
                 start = Some(*a);
                 preview.end_time = Some(b.format("%H:%M").to_string());
-                if mode.is_none() {
-                    preview.item_type = ItemType::Event;
-                }
             }
             Value::Recurrence(r) => preview.recurrence = Some(r.clone()),
         }
@@ -468,14 +499,45 @@ mod tests {
     }
 
     #[test]
-    fn spec_plain_task() {
+    fn plain_freitext_defaults_to_note() {
         let r = p("Internetrechnung bezahlen");
-        assert_eq!(r.item_type, ItemType::Task);
+        assert_eq!(r.item_type, ItemType::Note);
         assert!(!r.explicit_type);
         assert_eq!(r.title, "Internetrechnung bezahlen");
         assert_eq!(r.date, None);
         assert_eq!(r.start_time, None);
         assert!(r.tokens.is_empty());
+    }
+
+    #[test]
+    fn user_bug_rammstein_zwitter_is_note_by_default() {
+        let r = p("Rammstein Zwitter hat kein Video");
+        assert_eq!(r.item_type, ItemType::Note);
+        assert!(!r.explicit_type);
+        assert_eq!(r.title, "Rammstein Zwitter hat kein Video");
+        assert!(r.tokens.is_empty());
+    }
+
+    #[test]
+    fn type_override_forces_task_or_note() {
+        let raw = "Rammstein Zwitter hat kein Video";
+        let as_task = parse_with(raw, now(), &[], Some(ItemType::Task));
+        assert_eq!(as_task.item_type, ItemType::Task);
+        assert!(as_task.explicit_type);
+        assert_eq!(as_task.title, raw);
+
+        let as_note = parse_with(raw, now(), &[], Some(ItemType::Note));
+        assert_eq!(as_note.item_type, ItemType::Note);
+        assert!(as_note.explicit_type);
+
+        let with_date = parse_with("Arzt morgen 14:00", now(), &[], Some(ItemType::Note));
+        assert_eq!(with_date.item_type, ItemType::Note);
+        assert_eq!(
+            with_date.title, "Arzt morgen 14:00",
+            "Notiz-Override behält Datum/Zeit im Titel"
+        );
+        assert_eq!(with_date.date, None);
+        assert_eq!(with_date.start_time, None);
     }
 
     #[test]
@@ -583,7 +645,7 @@ mod tests {
     #[test]
     fn plain_number_ranges_are_not_times() {
         let r = p("Kapitel 3-4 lesen");
-        assert_eq!(r.item_type, ItemType::Task);
+        assert_eq!(r.item_type, ItemType::Note);
         assert_eq!(r.title, "Kapitel 3-4 lesen");
         assert!(r.tokens.is_empty());
     }
@@ -762,7 +824,7 @@ mod tests {
             kind: TokenKind::Date,
             text: "Morgen".into(),
         }];
-        let r = parse_with("Morgen 14:30 Arzttermin", now(), &dismissed);
+        let r = parse_with("Morgen 14:30 Arzttermin", now(), &dismissed, None);
         assert_eq!(r.title, "Morgen Arzttermin");
         assert_eq!(r.start_time.as_deref(), Some("14:30"));
         assert_eq!(r.date.as_deref(), Some("2026-12-01"));
@@ -771,8 +833,8 @@ mod tests {
             kind: TokenKind::ModePrefix,
             text: "Notiz:".into(),
         }];
-        let r = parse_with("Notiz: Idee", now(), &prefix);
-        assert_eq!(r.item_type, ItemType::Task);
+        let r = parse_with("Notiz: Idee", now(), &prefix, None);
+        assert_eq!(r.item_type, ItemType::Note);
         assert_eq!(r.title, "Notiz: Idee");
     }
 

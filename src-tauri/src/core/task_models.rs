@@ -137,6 +137,8 @@ pub struct QuickCaptureCommit {
     pub dismissed: Vec<DismissedToken>,
     /// Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten.
     pub target_id: Option<String>,
+    /// UI-Typ-Schalter: erzwingt Aufgabe / Termin / Notiz unabhängig vom Parser-Default.
+    pub type_override: Option<ItemType>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]

@@ -1,7 +1,7 @@
 <script lang="ts">
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import X from "@lucide/svelte/icons/x";
-  import { commands, type DismissedToken, type ParsedCapturePreview } from "../../bindings";
+  import { commands, type DismissedToken, type ItemType, type ParsedCapturePreview } from "../../bindings";
   import { formatDay, m } from "../../i18n/index.svelte";
   import { itemTypeLabel, priorityLabel, tokenKindLabel } from "../../i18n/labels";
   import { call, errorMessage, isTauri } from "../../ipc/client";
@@ -25,22 +25,35 @@
   let preview = $state<ParsedCapturePreview | null>(null);
   let parseError = $state<string | null>(null);
   let submitting = $state(false);
+  /** Manuelle Typwahl; `null` = Parser-Heuristik / Präfix. */
+  let typeOverride = $state<ItemType | null>(null);
   let input: HTMLInputElement | undefined = $state();
   const backendAvailable = isTauri();
   let seq = 0;
 
   const editing = $derived(captureStore.editing);
+  const typeChoices: { id: ItemType; label: () => string }[] = [
+    { id: "task", label: () => m.capture_type_task() },
+    { id: "event", label: () => m.capture_type_event() },
+    { id: "note", label: () => m.capture_type_note() },
+  ];
+  const activeType = $derived<ItemType>(
+    editing ? "task" : (typeOverride ?? preview?.item_type ?? "note"),
+  );
 
   $effect(() => {
     const text = raw;
     const ignored = $state.snapshot(dismissed);
+    const override = editing ? null : typeOverride;
     if (!backendAvailable || text.trim() === "") {
       preview = null;
       parseError = null;
       return;
     }
     const current = ++seq;
-    call(() => commands.parseQuickInput(text, toLocalIsoWithOffset(new Date()), ignored))
+    call(() =>
+      commands.parseQuickInput(text, toLocalIsoWithOffset(new Date()), ignored, override),
+    )
       .then((result) => {
         if (current !== seq) return;
         preview = result;
@@ -67,6 +80,7 @@
     lastPrefill = prefill.seq;
     raw = prefill.text;
     dismissed = [];
+    typeOverride = null;
     queueMicrotask(() => {
       input?.focus();
       input?.setSelectionRange(raw.length, raw.length);
@@ -86,7 +100,19 @@
     raw = "";
     dismissed = [];
     preview = null;
+    typeOverride = null;
     captureStore.cancelEdit();
+  }
+
+  function setType(type: ItemType) {
+    if (editing) return;
+    typeOverride = type;
+    // Präfix entfernen, damit UI-Schalter und Text nicht widersprechen.
+    const stripped = raw.replace(
+      /^\s*(?:t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note):\s*/i,
+      "",
+    );
+    if (stripped !== raw) raw = stripped;
   }
 
   async function submit() {
@@ -105,6 +131,7 @@
           timezone: browserTimeZone(),
           dismissed: $state.snapshot(dismissed),
           target_id: target?.id ?? null,
+          type_override: target ? null : typeOverride,
         }),
       );
       reset();
@@ -162,13 +189,22 @@
   const details = $derived.by(() => {
     if (!preview) return [] as string[];
     const parts: string[] = [];
-    if (preview.date) parts.push(formatDay(preview.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
-    if (preview.start_time) parts.push(preview.end_time ? `${preview.start_time}–${preview.end_time}` : preview.start_time);
-    if (preview.recurrence) parts.push(`${m.capture_recurrence()}: ${recurrenceText(preview.recurrence.frequency)}`);
-    if (preview.priority) parts.push(`${m.token_priority()}: ${priorityLabel(preview.priority)}`);
+    const note = preview.item_type === "note";
+    if (!note && preview.date) {
+      parts.push(formatDay(preview.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
+    }
+    if (!note && preview.start_time) {
+      parts.push(preview.end_time ? `${preview.start_time}–${preview.end_time}` : preview.start_time);
+    }
+    if (!note && preview.recurrence) {
+      parts.push(`${m.capture_recurrence()}: ${recurrenceText(preview.recurrence.frequency)}`);
+    }
+    if (!note && preview.priority) parts.push(`${m.token_priority()}: ${priorityLabel(preview.priority)}`);
     if (preview.category) parts.push(`@${preview.category}`);
     for (const tag of preview.tags) parts.push(`#${tag}`);
-    if (preview.reminder_minutes_before) parts.push(m.reminder_minutes_before({ minutes: preview.reminder_minutes_before }));
+    if (!note && preview.reminder_minutes_before) {
+      parts.push(m.reminder_minutes_before({ minutes: preview.reminder_minutes_before }));
+    }
     return parts;
   });
 </script>
@@ -186,6 +222,25 @@
       >
         <X size={12} />
       </button>
+    </div>
+  {:else}
+    <div
+      role="group"
+      aria-label={m.capture_type_label()}
+      class="mb-1.5 flex w-fit rounded-lg border border-border bg-surface p-0.5"
+    >
+      {#each typeChoices as choice (choice.id)}
+        <button
+          type="button"
+          aria-pressed={activeType === choice.id}
+          onclick={() => setType(choice.id)}
+          class="rounded-md px-2.5 py-1 text-xs {activeType === choice.id
+            ? 'bg-accent-soft font-medium text-accent'
+            : 'text-fg-muted hover:text-fg'}"
+        >
+          {choice.label()}
+        </button>
+      {/each}
     </div>
   {/if}
   <label class="sr-only" for="universal-input">{m.capture_label()}</label>

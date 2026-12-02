@@ -24,7 +24,7 @@ export const commands = {
 	/**  `None`, wenn sich der Zustand auf diesem System nicht ermitteln lässt. */
 	getAutostart: (options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("get_autostart", undefined, options)),
 	setAutostart: (enabled: boolean, options?: InvokeOptions) => typedError<boolean | null, IpcError_Serialize>(__TAURI_INVOKE("set_autostart", { enabled }, options)),
-	parseQuickInput: (raw: string, nowIso: string, dismissed: DismissedToken[], options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso, dismissed }, options)),
+	parseQuickInput: (raw: string, nowIso: string, dismissed: DismissedToken[], typeOverride: ItemType | null, options?: InvokeOptions) => typedError<ParsedCapturePreview_Serialize, IpcError_Serialize>(__TAURI_INVOKE("parse_quick_input", { raw, nowIso, dismissed, typeOverride }, options)),
 	submitQuickInput: (commit: QuickCaptureCommit_Deserialize, options?: InvokeOptions) => typedError<CreatedItemRef, IpcError_Serialize>(__TAURI_INVOKE("submit_quick_input", { commit }, options)),
 	getTaskInputLine: (id: string, timezone: string, options?: InvokeOptions) => typedError<string, IpcError_Serialize>(__TAURI_INVOKE("get_task_input_line", { id, timezone }, options)),
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
@@ -663,6 +663,8 @@ export type QuickCaptureCommit_Deserialize = {
 	dismissed: DismissedToken[],
 	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
 	target_id?: string | null,
+	/**  UI-Typ-Schalter: erzwingt Aufgabe / Termin / Notiz unabhängig vom Parser-Default. */
+	type_override?: ItemType | null,
 };
 
 /**  Payload für `submit_quick_input`. */
@@ -675,6 +677,8 @@ export type QuickCaptureCommit_Serialize = {
 	dismissed: DismissedToken[],
 	/**  Gesetzt: bestehende Aufgabe über die Eingabezeile bearbeiten. */
 	target_id: string | null,
+	/**  UI-Typ-Schalter: erzwingt Aufgabe / Termin / Notiz unabhängig vom Parser-Default. */
+	type_override: ItemType | null,
 };
 
 /**  Wird an das vorgewärmte Quick-Capture-Fenster gesendet, sobald es eingeblendet wird. */

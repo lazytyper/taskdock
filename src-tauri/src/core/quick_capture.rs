@@ -138,7 +138,7 @@ impl AppCore {
 
     pub fn submit_quick_input(&self, commit: &QuickCaptureCommit) -> CoreResult<CreatedItemRef> {
         let now = parse_local_now(&commit.now_iso)?;
-        let preview = nlp::parse_with(&commit.raw, now, &commit.dismissed);
+        let preview = nlp::parse_with(&commit.raw, now, &commit.dismissed, commit.type_override);
         if preview.title.trim().is_empty() {
             return Err(CoreError::validation(
                 "raw",

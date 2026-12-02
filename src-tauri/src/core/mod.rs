@@ -26,7 +26,7 @@ use chrono::DateTime;
 
 use crate::db::{self, DbManager};
 use crate::error::{CoreError, CoreResult};
-use models::{HealthInfo, NoteFilter, NoteSummary, SearchHit, TaskFilter, TaskSummary};
+use models::{HealthInfo, ItemType, NoteFilter, NoteSummary, SearchHit, TaskFilter, TaskSummary};
 use nlp::ParsedCapturePreview;
 use settings::{AppSettings, SettingsPatch};
 
@@ -147,9 +147,10 @@ impl AppCore {
         raw: &str,
         now_iso: &str,
         dismissed: &[nlp::DismissedToken],
+        type_override: Option<ItemType>,
     ) -> CoreResult<ParsedCapturePreview> {
         let now = parse_local_now(now_iso)?;
-        Ok(nlp::parse_with(raw, now, dismissed))
+        Ok(nlp::parse_with(raw, now, dismissed, type_override))
     }
 }
 
@@ -235,9 +236,11 @@ mod tests {
             core.list_events_in_range("2026-01-01", "2026-02-01T00:00:00Z"),
             Err(CoreError::Validation { .. })
         ));
-        assert!(core.parse_quick_input("x", "kein datum", &[]).is_err());
+        assert!(core
+            .parse_quick_input("x", "kein datum", &[], None)
+            .is_err());
         let preview = core
-            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00", &[])
+            .parse_quick_input("Arzt morgen", "2026-12-31T23:30:00+01:00", &[], None)
             .unwrap();
         assert_eq!(preview.date.as_deref(), Some("2027-01-01"));
     }
