@@ -24,7 +24,10 @@ export default defineConfig({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      // src-tauri: Rust-Rebuild übernimmt Tauri. bindings.ts: nur bei echtem Diff
+      // geschrieben (siehe desktop::export_bindings_if_changed) – trotzdem ignorieren,
+      // falls ein Tool die Datei touch't und sonst ein Full-Reload den Crash-Log verwischt.
+      ignored: ["**/src-tauri/**", "**/src/lib/bindings.ts"],
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],

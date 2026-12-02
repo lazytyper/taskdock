@@ -74,12 +74,14 @@ pub fn status(app: &AppHandle) -> DesktopStatus {
 }
 
 fn apply_webview_compat(capabilities: &crate::core::desktop::capabilities::DesktopCapabilities) {
-    let actions = webview_compat::plan(capabilities.display_server, |key| std::env::var(key).ok());
+    let nvidia = platform::nvidia_likely();
+    let actions = webview_compat::plan(capabilities.display_server, nvidia, |key| {
+        std::env::var(key).ok()
+    });
     if actions.is_empty() {
         return;
     }
     webview_compat::apply(&actions);
-    let nvidia = platform::nvidia_likely();
     for action in &actions {
         tracing::info!(
             key = action.key,
@@ -100,14 +102,54 @@ fn print_startup_failure(err: &tauri::Error, display_server: DisplayServer) {
     ) {
         eprintln!(
             "Hinweis: Unter Wayland beendet WebKitGTK bei manchen GPU-Treibern (v. a. NVIDIA)\n\
-             die App abrupt (oft „Gdk-Message: Error 71 …“). Vite meldet dann fälschlich\n\
-             „The service is no longer running“ (esbuild) – das ist eine Folge, kein Frontend-Fehler.\n\
+             die App abrupt (oft während der WebView-Erzeugung, ohne Rust-Panic).\n\
+             Vite-/esbuild-Meldungen und „page reload bindings.ts“ sind Folgen, keine Ursache.\n\
              Erneut versuchen mit:\n\
-               __NV_DISABLE_EXPLICIT_SYNC=1 pnpm tauri:dev\n\
-             oder:\n\
-               WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev"
+               WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev\n\
+               WEBKIT_DISABLE_COMPOSITING_MODE=1 pnpm tauri:dev\n\
+               TASKDOCK_FORCE_X11=1 pnpm tauri:dev\n\
+             oder: GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev"
         );
     }
+}
+
+/// Schreibt `bindings.ts` nur bei inhaltlicher Änderung – verhindert Vite-Full-Reload
+/// beim jedem Dev-Start und die irreführende Korrelation mit dem WebView-Crash.
+#[cfg(debug_assertions)]
+fn export_bindings_if_changed(specta: &tauri_specta::Builder<tauri::Wry>) {
+    use std::fs;
+    use std::path::PathBuf;
+
+    let path = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/lib/bindings.ts"
+    ));
+    let tmp = path.with_extension("ts.exporting");
+    let typescript = specta_typescript::Typescript::default().header(commands::BINDINGS_HEADER);
+    if let Err(err) = specta.export(typescript, &tmp) {
+        tracing::warn!(%err, "TypeScript-Bindings konnten nicht exportiert werden");
+        let _ = fs::remove_file(&tmp);
+        return;
+    }
+    let new_bytes = match fs::read(&tmp) {
+        Ok(b) => b,
+        Err(err) => {
+            tracing::warn!(%err, "Exportierte Bindings konnten nicht gelesen werden");
+            return;
+        }
+    };
+    let unchanged = fs::read(&path).is_ok_and(|old| old == new_bytes);
+    if unchanged {
+        let _ = fs::remove_file(&tmp);
+        tracing::debug!(path = %path.display(), "TypeScript-Bindings unverändert");
+        return;
+    }
+    if let Err(err) = fs::rename(&tmp, &path) {
+        tracing::warn!(%err, "TypeScript-Bindings konnten nicht aktualisiert werden");
+        let _ = fs::remove_file(&tmp);
+        return;
+    }
+    tracing::info!(path = %path.display(), "TypeScript-Bindings aktualisiert");
 }
 
 pub fn run() {
@@ -121,13 +163,9 @@ pub fn run() {
     let specta = commands::specta_builder();
 
     #[cfg(debug_assertions)]
-    if let Err(err) = specta.export(
-        specta_typescript::Typescript::default().header(commands::BINDINGS_HEADER),
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.ts"),
-    ) {
-        tracing::warn!(%err, "TypeScript-Bindings konnten nicht exportiert werden");
-    }
+    export_bindings_if_changed(&specta);
 
+    tracing::info!("Baue Tauri-Shell (WebView-Init)…");
     let mut builder = tauri::Builder::default()
         // Muss als erstes Plugin registriert werden.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -180,11 +218,15 @@ pub fn run() {
             } else {
                 handle_cli(&handle, &request);
             }
+            tracing::info!("Desktop-Setup abgeschlossen");
             Ok(())
         })
         .build(tauri::generate_context!())
     {
-        Ok(app) => app,
+        Ok(app) => {
+            tracing::info!("Tauri-Shell bereit, Event-Loop startet");
+            app
+        }
         Err(err) => {
             print_startup_failure(&err, display_server);
             std::process::exit(1);

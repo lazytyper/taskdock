@@ -62,7 +62,7 @@ sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
   libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-Unter Wayland setzt TaskDock automatisch `__NV_DISABLE_EXPLICIT_SYNC=1` (soweit nicht schon gesetzt), damit WebKitGTK nicht mit `Gdk-Message: Error 71 (Protocol error)` abstürzt – sonst reißt `pnpm tauri dev` Vite mit und meldet irreführend `The service is no longer running` (vite:esbuild). Bei leeren/weißen Fenstern oder wenn der Absturz trotzdem kommt: `WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev`. Automatik abschalten: `TASKDOCK_WEBVIEW_NATIVE=1`.
+Unter Wayland setzt TaskDock automatisch `__NV_DISABLE_EXPLICIT_SYNC=1` und bei erkanntem NVIDIA zusätzlich `WEBKIT_DISABLE_DMABUF_RENDERER=1` (soweit nicht schon gesetzt). Ohne das stirbt WebKitGTK oft still beim WebView-Init; `pnpm tauri:dev` hält Vite getrennt am Leben und erklärt den Absturz. Weitere Fallbacks: `WEBKIT_DISABLE_COMPOSITING_MODE=1`, `TASKDOCK_FORCE_X11=1` oder `GDK_BACKEND=x11`. Automatik abschalten: `TASKDOCK_WEBVIEW_NATIVE=1`.
 
 Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` und `sudo dnf group install "c-development"`.
 Arch: `sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool`.
@@ -194,13 +194,16 @@ Die App erkennt Sitzung und Fähigkeiten zur Laufzeit (`XDG_SESSION_TYPE`, `WAYL
 
 Hinweise: **GNOME** zeigt Tray-Symbole nur mit der AppIndicator-Erweiterung; ohne Tray-Host deaktiviert TaskDock den Tray und beendet sich beim Schließen. Unter **Xwayland** (X11-Fenster in einer Wayland-Sitzung) gelten die Wayland-Einschränkungen. Die Windows- und macOS-Pfade sind gekapselt und kompilieren, wurden aber hier nicht auf echter Hardware getestet.
 
-### Troubleshooting: Vite „The service is no longer running“
+### Troubleshooting: Vite „The service is no longer running“ / `page reload bindings.ts`
 
-Diese esbuild-Meldung nach `Desktop-Sitzung erkannt display_server=Wayland` bedeutet fast immer: **die native App ist abgestürzt** (WebKitGTK/Wayland), nicht dass `settings.svelte.ts` oder `client.ts` kaputt sind. Typisches Vorbote-Log: `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display`. TaskDock setzt unter Wayland bereits `__NV_DISABLE_EXPLICIT_SYNC=1`; wenn es trotzdem scheitert:
+Nach `Desktop-Sitzung erkannt display_server=Wayland` bedeutet ein sofortiges `ELIFECYCLE` fast immer: **WebKitGTK ist beim WebView-Init gestorben** (oft ohne Rust-Panic). `page reload src/lib/bindings.ts` kommt vom Dev-Export der IPC-Bindings und ist **kein** Crash-Auslöser; esbuild-Meldungen sind Folgen davon, dass der Tauri-Prozess Vite mitgerissen hat (bei `pnpm tauri:dev` bleibt Vite bewusst getrennt stehen).
+
+TaskDock setzt unter Wayland bereits `__NV_DISABLE_EXPLICIT_SYNC=1` und bei NVIDIA `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Wenn es trotzdem scheitert:
 
 ```bash
-WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev
-# oder über XWayland:
+WEBKIT_DISABLE_COMPOSITING_MODE=1 pnpm tauri:dev
+TASKDOCK_FORCE_X11=1 pnpm tauri:dev
+# oder explizit:
 GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev
 ```
 
