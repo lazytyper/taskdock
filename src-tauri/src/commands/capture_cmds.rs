@@ -15,8 +15,9 @@ pub async fn parse_quick_input(
     raw: String,
     now_iso: String,
     dismissed: Vec<DismissedToken>,
+    type_override: Option<ItemType>,
 ) -> CmdResult<ParsedCapturePreview> {
-    Ok(core.parse_quick_input(&raw, &now_iso, &dismissed)?)
+    Ok(core.parse_quick_input(&raw, &now_iso, &dismissed, type_override)?)
 }
 
 #[tauri::command]

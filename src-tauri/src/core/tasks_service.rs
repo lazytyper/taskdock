@@ -1195,18 +1195,17 @@ mod tests {
             timezone: "Europe/Berlin".to_string(),
             dismissed: Vec::new(),
             target_id: None,
+            type_override: None,
         }
     }
 
     #[test]
     fn quick_capture_creates_tasks_events_and_notes() {
         let (_dir, core) = core();
-        let t = core
+        let n = core
             .submit_quick_input(&commit("Internetrechnung bezahlen"))
             .unwrap();
-        assert_eq!(t.item_type, ItemType::Task);
-        let task = core.get_task(&t.id).unwrap();
-        assert!(task.scheduled_date.is_none());
+        assert_eq!(n.item_type, ItemType::Note);
 
         let t = core
             .submit_quick_input(&commit(
@@ -1264,6 +1263,24 @@ mod tests {
         assert_eq!(hits.len(), 1);
 
         assert!(core.submit_quick_input(&commit("   ")).is_err());
+    }
+
+    #[test]
+    fn quick_capture_type_override_saves_chosen_type() {
+        let (_dir, core) = core();
+        let mut as_note = commit("Rammstein Zwitter hat kein Video");
+        as_note.type_override = Some(ItemType::Note);
+        let n = core.submit_quick_input(&as_note).unwrap();
+        assert_eq!(n.item_type, ItemType::Note);
+        assert_eq!(n.title, "Rammstein Zwitter hat kein Video");
+
+        let mut as_task = commit("Rammstein Zwitter hat kein Video");
+        as_task.type_override = Some(ItemType::Task);
+        let t = core.submit_quick_input(&as_task).unwrap();
+        assert_eq!(t.item_type, ItemType::Task);
+        let task = core.get_task(&t.id).unwrap();
+        assert_eq!(task.title, "Rammstein Zwitter hat kein Video");
+        assert!(task.scheduled_date.is_none());
     }
 
     #[test]
