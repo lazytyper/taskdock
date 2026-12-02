@@ -30,6 +30,8 @@ export const commands = {
 	listTasks: (filter: TaskFilter_Deserialize, options?: InvokeOptions) => typedError<TaskSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_tasks", { filter }, options)),
 	getTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_task", { id }, options)),
 	createTask: (input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_task", { input }, options)),
+	/**  Neue Aufgabe aus einer Notiz; legt die `note_links`-Relation atomar an. */
+	createTaskFromNote: (noteId: string, title: string | null, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_task_from_note", { noteId, title }, options)),
 	updateTask: (id: string, input: UpsertTaskInput_Deserialize, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_task", { id, input }, options)),
 	completeTask: (id: string, options?: InvokeOptions) => typedError<CompleteTaskResult_Serialize, IpcError_Serialize>(__TAURI_INVOKE("complete_task", { id }, options)),
 	reopenTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("reopen_task", { id }, options)),

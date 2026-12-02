@@ -49,6 +49,21 @@ pub async fn create_task(
     Ok(task)
 }
 
+/// Neue Aufgabe aus einer Notiz; legt die `note_links`-Relation atomar an.
+#[tauri::command]
+#[specta::specta]
+pub async fn create_task_from_note(
+    app: AppHandle,
+    core: State<'_, AppCore>,
+    note_id: String,
+    title: Option<String>,
+) -> CmdResult<TaskDetail> {
+    let task = core.create_task_from_note(&note_id, title.as_deref())?;
+    emit_task_changed(&app, vec![task.id.clone()]);
+    emit(&app, DomainEntity::Note, vec![note_id]);
+    Ok(task)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn update_task(

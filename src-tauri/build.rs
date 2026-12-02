@@ -25,6 +25,7 @@ fn main() {
             "list_tasks",
             "get_task",
             "create_task",
+            "create_task_from_note",
             "update_task",
             "complete_task",
             "reopen_task",

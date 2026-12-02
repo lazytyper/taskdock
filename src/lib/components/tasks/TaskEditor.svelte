@@ -1,8 +1,12 @@
 <script lang="ts">
+  import FileText from "@lucide/svelte/icons/file-text";
   import Plus from "@lucide/svelte/icons/plus";
   import X from "@lucide/svelte/icons/x";
-    import { m } from "../../i18n/index.svelte";
+  import { commands, type NoteSummary } from "../../bindings";
+  import { m } from "../../i18n/index.svelte";
   import { priorityLabel } from "../../i18n/labels";
+  import { call } from "../../ipc/client";
+  import { focus } from "../../stores/focus.svelte";
   import { tasksStore } from "../../stores/tasks.svelte";
   import {
     browserTimeZone,
@@ -21,6 +25,7 @@
   const REMINDER_PRESETS = [0, 15, 60, 1440];
 
   let detail = $state<TaskDetail | null>(null);
+  let linkedNotes = $state<NoteSummary[]>([]);
   let title = $state("");
   let description = $state("");
   let date = $state("");
@@ -37,6 +42,7 @@
 
   $effect(() => {
     const id = taskId;
+    linkedNotes = [];
     void tasksStore.getDetail(id).then((loaded) => {
       if (!loaded || id !== taskId) return;
       detail = loaded;
@@ -55,6 +61,13 @@
       recurrence = presetOfRecurrence(input.recurrence ?? null, loaded.scheduled_date) ?? "custom";
       queueMicrotask(() => titleInput?.focus());
     });
+    void call(() => commands.listLinkedNotes("task", id))
+      .then((notes) => {
+        if (id === taskId) linkedNotes = notes;
+      })
+      .catch(() => {
+        if (id === taskId) linkedNotes = [];
+      });
   });
 
   const reminderOptions = $derived.by(() => {
@@ -251,6 +264,27 @@
         />
       </div>
     </fieldset>
+
+    {#if linkedNotes.length > 0}
+      <fieldset class="grid gap-1">
+        <legend class="mb-1 text-xs font-medium text-fg-muted">{m.tasks_linked_notes()}</legend>
+        <ul class="grid gap-0.5">
+          {#each linkedNotes as note (note.id)}
+            <li>
+              <button
+                type="button"
+                class="inline-flex max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-sm hover:bg-surface-muted hover:text-accent"
+                title={m.tasks_open_linked_note({ title: note.title })}
+                onclick={() => focus.open({ type: "note", id: note.id, archived: note.is_archived })}
+              >
+                <FileText size={13} class="shrink-0 text-fg-muted" />
+                <span class="truncate {note.is_archived ? 'text-fg-muted' : ''}">{note.title}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </fieldset>
+    {/if}
 
     <div class="flex justify-end gap-2">
       <button type="button" onclick={onclose} class="rounded-lg px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-muted">

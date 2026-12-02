@@ -20,6 +20,7 @@
     "allow-get-task-input-line",
     "allow-get-task",
     "allow-create-task",
+    "allow-create-task-from-note",
     "allow-update-task",
     "allow-complete-task",
     "allow-reopen-task",
