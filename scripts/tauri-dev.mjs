@@ -10,7 +10,8 @@ import { existsSync } from "node:fs";
 import http from "node:http";
 import process from "node:process";
 
-const DEV_URL = "http://127.0.0.1:1420";
+// Match Tauri's devUrl and Vite's default localhost binding (which can be IPv6).
+const DEV_URL = "http://localhost:1420";
 const wayland =
   (process.env.XDG_SESSION_TYPE || "").toLowerCase() === "wayland" ||
   Boolean(process.env.WAYLAND_DISPLAY);
@@ -132,7 +133,7 @@ process.on("SIGTERM", () => shutdown(0));
 
 async function main() {
   // Vite unabhängig von Tauri: stirbt die App, bleibt der Dev-Server stehen.
-  viteChild = spawnInherit("pnpm", ["dev"], env);
+  viteChild = spawnInherit(process.execPath, ["node_modules/vite/bin/vite.js"], env);
   viteChild.on("exit", (code, signal) => {
     if (shuttingDown) return;
     if (signal === "SIGINT" || signal === "SIGTERM") {

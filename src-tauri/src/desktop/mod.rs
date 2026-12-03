@@ -169,6 +169,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         // Muss als erstes Plugin registriert werden.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            tracing::info!("Start an laufende TaskDock-Instanz übergeben");
             handle_cli(app, &cli::parse_args(argv));
         }))
         .plugin(tauri_plugin_opener::init())
