@@ -93,11 +93,12 @@ Nützliche Skripte:
 
 | Befehl | Zweck |
 |---|---|
-| `pnpm tauri:dev` | App im Entwicklungsmodus (mit klarer Diagnose bei Wayland-/WebKit-Absturz) |
+| `pnpm tauri:dev` | App im Entwicklungsmodus (Vite getrennt; Strg+C beendet Vite und gibt Port 1420 frei) |
 | `pnpm tauri dev` | dasselbe ohne den Diagnose-Wrapper |
 | `pnpm dev` | Nur das Frontend im Browser (ohne Backend; Daten-Ansichten zeigen dann einen Hinweis) |
 | `pnpm check` | `svelte-check` + TypeScript (strict) |
-| `pnpm test` | Frontend-Unit-Tests (Vitest) |
+| `pnpm test` | Frontend-Unit-Tests (Vitest) + Dev-Script-Tests |
+| `pnpm test:scripts` | Unit-Tests für den `tauri:dev`-Shutdown (Vite/Port) |
 | `pnpm test:rust` | Rust-Tests für Core, Datenbank, Migrationen und Parser – **ohne** WebKitGTK/Display (`cargo test --no-default-features`) |
 | `pnpm bindings` | TypeScript-Bindings `src/lib/bindings.ts` aus den Rust-Commands neu erzeugen (tauri-specta) |
 | `pnpm tauri build` | Release-Build inkl. Installationspaketen |
@@ -198,6 +199,8 @@ Hinweise: **GNOME** zeigt Tray-Symbole nur mit der AppIndicator-Erweiterung; ohn
 
 Nach `Desktop-Sitzung erkannt display_server=Wayland` bedeutet ein sofortiges `ELIFECYCLE` fast immer: **WebKitGTK ist beim WebView-Init gestorben** (oft ohne Rust-Panic). `page reload src/lib/bindings.ts` kommt vom Dev-Export der IPC-Bindings und ist **kein** Crash-Auslöser; esbuild-Meldungen sind Folgen davon, dass der Tauri-Prozess Vite mitgerissen hat (bei `pnpm tauri:dev` bleibt Vite bewusst getrennt stehen).
 
+**Abbruch:** `Strg+C` / SIGTERM am Wrapper beendet Tauri und Vite (Prozessbaum) und gibt Port **1420** frei – auch wenn die Desktop-App schon abgestürzt ist und nur noch Vite lief. Zweites `Strg+C` erzwingt sofortiges SIGKILL. Port prüfen: `ss -ltnp | grep 1420`.
+
 TaskDock setzt unter Wayland bereits `__NV_DISABLE_EXPLICIT_SYNC=1` und bei NVIDIA `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Wenn es trotzdem scheitert:
 
 ```bash
@@ -212,6 +215,7 @@ GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm tauri:dev
 ```text
 ├── messages/                 # i18n-Quelltexte (de = Primärsprache, en vorbereitet)
 ├── project.inlang/           # Paraglide-Konfiguration
+├── scripts/                  # tauri:dev-Wrapper (Vite getrennt; sauberer Shutdown/Port)
 ├── src/                      # Frontend (Svelte 5, Runes, TypeScript strict)
 │   ├── app.css               # Tailwind v4 + Design-Tokens (Light/Dark)
 │   ├── main.ts
