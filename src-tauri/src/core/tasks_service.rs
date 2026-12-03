@@ -711,11 +711,7 @@ impl AppCore {
 
     /// Legt zusätzliche offene Instanzen derselben Aufgabe für die angegebenen
     /// Kalendertage an (ohne gemeinsame Wiederholungsregel). Die Quelle bleibt unverändert.
-    pub fn schedule_task_dates(
-        &self,
-        id: &str,
-        dates: &[String],
-    ) -> CoreResult<Vec<TaskDetail>> {
+    pub fn schedule_task_dates(&self, id: &str, dates: &[String]) -> CoreResult<Vec<TaskDetail>> {
         if dates.is_empty() {
             return Err(CoreError::validation(
                 "dates",
@@ -1154,7 +1150,14 @@ mod tests {
             })
             .unwrap();
         let created = core
-            .schedule_task_dates(&source.id, &["2026-12-05".into(), "2026-12-03".into(), "2026-12-08".into()])
+            .schedule_task_dates(
+                &source.id,
+                &[
+                    "2026-12-05".into(),
+                    "2026-12-03".into(),
+                    "2026-12-08".into(),
+                ],
+            )
             .unwrap();
         assert_eq!(created.len(), 2);
         let mut dates: Vec<_> = created
