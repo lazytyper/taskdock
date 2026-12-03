@@ -126,6 +126,13 @@ describe("Stores", () => {
     expect(focus.take("note")).toEqual({ type: "note", id: "n1", archived: true });
     expect(focus.take("note")).toBeNull();
   });
+
+  it("öffnet Aufgaben mit Filter-Vorbelegung einmalig", () => {
+    shell.openTasks("done");
+    expect(shell.view).toBe("tasks");
+    expect(shell.takeTasksFilter()).toBe("done");
+    expect(shell.takeTasksFilter()).toBeNull();
+  });
 });
 
 describe("handleGlobalShortcut", () => {
