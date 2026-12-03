@@ -32,6 +32,7 @@ pub async fn submit_quick_input(
         ItemType::Task => DomainEntity::Task,
         ItemType::Event => DomainEntity::Event,
         ItemType::Note => DomainEntity::Note,
+        ItemType::Link => DomainEntity::Link,
     };
     emit(&app, entity, vec![created.id.clone()]);
     emit(&app, DomainEntity::Taxonomy, Vec::new());

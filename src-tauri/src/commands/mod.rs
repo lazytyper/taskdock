@@ -4,6 +4,7 @@
 mod capture_cmds;
 mod desktop_cmds;
 mod event_cmds;
+mod link_cmds;
 mod note_cmds;
 mod reminder_cmds;
 mod search_cmds;
@@ -80,6 +81,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             note_cmds::set_note_links,
             note_cmds::list_linked_notes,
             note_cmds::list_link_targets,
+            link_cmds::list_links,
+            link_cmds::get_link,
+            link_cmds::create_link,
+            link_cmds::update_link,
+            link_cmds::delete_link,
+            link_cmds::set_link_tags,
+            link_cmds::set_link_relations,
+            link_cmds::list_link_relation_targets,
+            link_cmds::create_note_from_link,
+            link_cmds::create_task_from_link,
+            link_cmds::classify_link_url,
             taxonomy_cmds::list_taxonomy,
             taxonomy_cmds::upsert_category,
             search_cmds::search_global,

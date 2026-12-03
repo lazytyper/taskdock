@@ -3,6 +3,7 @@
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import Clock from "@lucide/svelte/icons/clock";
+  import LinkIcon from "@lucide/svelte/icons/link";
   import ListTodo from "@lucide/svelte/icons/list-todo";
   import NotebookPen from "@lucide/svelte/icons/notebook-pen";
   import SearchIcon from "@lucide/svelte/icons/search";
@@ -18,6 +19,7 @@
   import ArchiveView from "../views/ArchiveView.svelte";
   import CalendarView from "../views/CalendarView.svelte";
   import EventsView from "../views/EventsView.svelte";
+  import LinksView from "../views/LinksView.svelte";
   import NotesView from "../views/NotesView.svelte";
   import SearchView from "../views/SearchView.svelte";
   import SettingsView from "../views/SettingsView.svelte";
@@ -37,6 +39,7 @@
     { id: "events", label: m.nav_events, icon: Clock, view: EventsView },
     { id: "calendar", label: m.nav_calendar, icon: CalendarDays, view: CalendarView },
     { id: "notes", label: m.nav_notes, icon: NotebookPen, view: NotesView },
+    { id: "links", label: m.nav_links, icon: LinkIcon, view: LinksView },
     { id: "search", label: m.nav_search, icon: SearchIcon, view: SearchView },
   ];
   const secondary: NavItem[] = [
@@ -48,7 +51,7 @@
 
   const ActiveView = $derived([...primary, ...secondary].find((item) => item.id === shell.view)?.view ?? TodayView);
 
-  /** Alt+1 … Alt+8 springt direkt zu den Bereichen. */
+  /** Alt+1 … Alt+9 springt direkt zu den Bereichen. */
   function onKeydown(event: KeyboardEvent) {
     if (!event.altKey || event.ctrlKey || event.metaKey) return;
     const index = Number.parseInt(event.key, 10) - 1;

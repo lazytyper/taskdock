@@ -6,6 +6,8 @@ pub mod desktop;
 pub mod events_service;
 pub mod ics;
 pub mod ics_service;
+pub mod link_classify;
+mod links_service;
 pub mod models;
 pub mod nlp;
 mod notes_service;

@@ -36,6 +36,7 @@
     { id: "task", label: () => m.capture_type_task() },
     { id: "event", label: () => m.capture_type_event() },
     { id: "note", label: () => m.capture_type_note() },
+    { id: "link", label: () => m.capture_type_link() },
   ];
   const activeType = $derived<ItemType>(
     editing ? "task" : (typeOverride ?? preview?.item_type ?? "note"),
@@ -109,7 +110,7 @@
     typeOverride = type;
     // Präfix entfernen, damit UI-Schalter und Text nicht widersprechen.
     const stripped = raw.replace(
-      /^\s*(?:t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note):\s*/i,
+      /^\s*(?:t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note|l|link|url|verweis):\s*/i,
       "",
     );
     if (stripped !== raw) raw = stripped;
@@ -143,7 +144,9 @@
             ? m.capture_created_event({ title })
             : created.item_type === "note"
               ? m.capture_created_note({ title })
-              : m.capture_created_task({ title });
+              : created.item_type === "link"
+                ? m.capture_created_link({ title })
+                : m.capture_created_task({ title });
       tasksStore.show(text, "info", created.item_type === "task");
       onsubmitted?.();
     } catch (err) {
@@ -189,20 +192,21 @@
   const details = $derived.by(() => {
     if (!preview) return [] as string[];
     const parts: string[] = [];
-    const note = preview.item_type === "note";
-    if (!note && preview.date) {
+    const noteOrLink = preview.item_type === "note" || preview.item_type === "link";
+    if (preview.url) parts.push(preview.url);
+    if (!noteOrLink && preview.date) {
       parts.push(formatDay(preview.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
     }
-    if (!note && preview.start_time) {
+    if (!noteOrLink && preview.start_time) {
       parts.push(preview.end_time ? `${preview.start_time}–${preview.end_time}` : preview.start_time);
     }
-    if (!note && preview.recurrence) {
+    if (!noteOrLink && preview.recurrence) {
       parts.push(`${m.capture_recurrence()}: ${recurrenceText(preview.recurrence.frequency)}`);
     }
-    if (!note && preview.priority) parts.push(`${m.token_priority()}: ${priorityLabel(preview.priority)}`);
+    if (!noteOrLink && preview.priority) parts.push(`${m.token_priority()}: ${priorityLabel(preview.priority)}`);
     if (preview.category) parts.push(`@${preview.category}`);
     for (const tag of preview.tags) parts.push(`#${tag}`);
-    if (!note && preview.reminder_minutes_before) {
+    if (!noteOrLink && preview.reminder_minutes_before) {
       parts.push(m.reminder_minutes_before({ minutes: preview.reminder_minutes_before }));
     }
     return parts;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-link-tags"
+description = "Enables the set_link_tags command without any pre-configured scope."
+commands.allow = ["set_link_tags"]
+
+[[permission]]
+identifier = "deny-set-link-tags"
+description = "Denies the set_link_tags command without any pre-configured scope."
+commands.deny = ["set_link_tags"]

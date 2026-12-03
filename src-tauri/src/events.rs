@@ -11,6 +11,7 @@ pub enum DomainEntity {
     Task,
     Event,
     Note,
+    Link,
     Taxonomy,
     Reminder,
     Settings,

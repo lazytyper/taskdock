@@ -32,6 +32,7 @@ pub enum TokenKind {
     Time,
     TimeRange,
     Recurrence,
+    Url,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -68,6 +69,8 @@ pub struct ParsedCapturePreview {
     /// `HH:MM`, nur bei Zeitspannen
     pub end_time: Option<String>,
     pub recurrence: Option<RecurrenceSpec>,
+    /// Erkannte Bookmark-URL (Typ Link)
+    pub url: Option<String>,
     pub tokens: Vec<ParsedToken>,
 }
 
@@ -90,6 +93,7 @@ enum Value {
     Time(NaiveTime),
     Range(NaiveTime, NaiveTime),
     Recurrence(RecurrenceSpec),
+    Url(String),
 }
 
 const SLOT_DATE: u8 = 1;
@@ -107,7 +111,7 @@ fn slots(value: &Value) -> u8 {
         Value::Recurrence(_) => SLOT_RECURRENCE,
         Value::Priority(_) => SLOT_PRIORITY,
         Value::Reminder(_) => SLOT_REMINDER,
-        Value::Mode(_) | Value::Tag(_) | Value::Category(_) => 0,
+        Value::Mode(_) | Value::Tag(_) | Value::Category(_) | Value::Url(_) => 0,
     }
 }
 
@@ -125,7 +129,7 @@ struct Extractor {
     kind: TokenKind,
     regex: &'static LazyLock<Regex>,
     convert: Converter,
-    /// Im Notiz-Modus werden nur Tags und Kategorien extrahiert.
+    /// Im Notiz-/Link-Modus werden nur Tags und Kategorien extrahiert.
     in_note_mode: bool,
 }
 
@@ -138,8 +142,9 @@ macro_rules! re {
 
 re!(
     MODE_PREFIX,
-    r"(?i)^\s*(t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note):\s*"
+    r"(?i)^\s*(t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note|l|link|url|verweis):\s*"
 );
+re!(URL_TOKEN, r"(?i)(?:^|\s)((?:https?://)[^\s<>\[\](){}]+)");
 re!(QUOTED, r#""[^"]*"|„[^“”]*[“”]"#);
 re!(
     ISO_DATE,
@@ -214,11 +219,30 @@ static EXTRACTORS: &[Extractor] = &[
     Extractor { kind: TokenKind::Date, regex: &WEEKDAY_NAMED, convert: datetime_de_en::weekday_date, in_note_mode: false },
     Extractor { kind: TokenKind::Date, regex: &WEEKDAY_ABBR, convert: datetime_de_en::weekday_date, in_note_mode: false },
     Extractor { kind: TokenKind::Date, regex: &REL_DATE, convert: datetime_de_en::relative_date, in_note_mode: false },
+    Extractor { kind: TokenKind::Url, regex: &URL_TOKEN, convert: url_token, in_note_mode: true },
     Extractor { kind: TokenKind::Tag, regex: &TAG, convert: tag, in_note_mode: true },
     Extractor { kind: TokenKind::Category, regex: &CATEGORY, convert: category, in_note_mode: true },
     Extractor { kind: TokenKind::Priority, regex: &PRIORITY, convert: priority, in_note_mode: false },
     Extractor { kind: TokenKind::Reminder, regex: &REMINDER, convert: reminder, in_note_mode: false },
 ];
+
+fn url_token(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
+    let mut url = c[1]
+        .trim_end_matches(['.', ',', ';', ':', ')', ']'])
+        .to_string();
+    if !(url.starts_with("http://")
+        || url.starts_with("https://")
+        || url.starts_with("HTTP://")
+        || url.starts_with("HTTPS://"))
+    {
+        return None;
+    }
+    // Trailing Satzzeichen am Host-Pfad entfernen
+    while url.ends_with(['.', ',', ';', ')', ']']) {
+        url.pop();
+    }
+    (!url.is_empty()).then_some(Value::Url(url))
+}
 
 fn tag(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
     Some(Value::Tag(c[2].to_lowercase()))
@@ -291,9 +315,11 @@ fn is_dismissed(dismissed: &[DismissedToken], kind: TokenKind, text: &str) -> bo
 fn infer_item_type(spans: &[Span]) -> ItemType {
     let mut has_range = false;
     let mut has_action = false;
+    let mut has_url = false;
     for span in spans {
         match &span.value {
             Value::Range(..) => has_range = true,
+            Value::Url(_) => has_url = true,
             Value::Date(_)
             | Value::WeekdayDate { .. }
             | Value::Instant(_)
@@ -304,7 +330,9 @@ fn infer_item_type(spans: &[Span]) -> ItemType {
             Value::Mode(_) | Value::Tag(_) | Value::Category(_) => {}
         }
     }
-    if has_range {
+    if has_url && !has_range && !has_action {
+        ItemType::Link
+    } else if has_range {
         ItemType::Event
     } else if has_action {
         ItemType::Task
@@ -336,6 +364,7 @@ pub fn parse_with(
             let item_type = match c[1].to_lowercase().as_str() {
                 "t" | "todo" | "task" | "aufgabe" => ItemType::Task,
                 "e" | "termin" | "event" | "cal" => ItemType::Event,
+                "l" | "link" | "url" | "verweis" => ItemType::Link,
                 _ => ItemType::Note,
             };
             mode = Some(item_type);
@@ -352,9 +381,9 @@ pub fn parse_with(
         .find_iter(raw)
         .map(|m| (m.start(), m.end()))
         .collect();
-    // Override schlägt Präfix: der UI-Schalter steuert Extraktion (Notiz = nur Tags/@).
+    // Override schlägt Präfix: der UI-Schalter steuert Extraktion (Notiz/Link = nur Tags/@/URL).
     let effective_mode = type_override.or(mode);
-    let note_mode = effective_mode == Some(ItemType::Note);
+    let note_mode = matches!(effective_mode, Some(ItemType::Note) | Some(ItemType::Link));
 
     for ex in EXTRACTORS {
         if note_mode && !ex.in_note_mode {
@@ -388,9 +417,13 @@ pub fn parse_with(
     spans.sort_by_key(|s| s.start);
 
     // Leerer-Titel-Schutz: notfalls zuletzt erkannte Metadaten wieder als Titeltext behandeln.
+    // URL-Spans bleiben erhalten (Titel kommt später aus der URL-Heuristik).
     let mut title = build_title(raw, &spans, &quotes);
     while title.is_empty() {
-        let Some(pos) = spans.iter().rposition(|s| s.kind != TokenKind::ModePrefix) else {
+        let Some(pos) = spans
+            .iter()
+            .rposition(|s| s.kind != TokenKind::ModePrefix && s.kind != TokenKind::Url)
+        else {
             break;
         };
         spans.remove(pos);
@@ -412,6 +445,7 @@ pub fn parse_with(
         start_time: None,
         end_time: None,
         recurrence: None,
+        url: None,
         tokens: Vec::with_capacity(spans.len()),
     };
 
@@ -421,6 +455,11 @@ pub fn parse_with(
     for span in &spans {
         match &span.value {
             Value::Mode(_) => {}
+            Value::Url(u) => {
+                if preview.url.is_none() {
+                    preview.url = Some(u.clone());
+                }
+            }
             Value::Tag(t) => {
                 if !preview.tags.contains(t) {
                     preview.tags.push(t.clone());
@@ -585,6 +624,22 @@ mod tests {
         assert!(r.explicit_type);
         assert_eq!(r.title, "Idee für ein neues Musikvideo");
         assert_eq!(r.date, None);
+    }
+
+    #[test]
+    fn url_implies_link_and_prefix_works() {
+        let r = p("https://open.spotify.com/track/abc Song XY #musik");
+        assert_eq!(r.item_type, ItemType::Link);
+        assert_eq!(r.url.as_deref(), Some("https://open.spotify.com/track/abc"));
+        assert_eq!(r.title, "Song XY");
+        assert_eq!(r.tags, vec!["musik"]);
+        assert!(r.tokens.iter().any(|t| t.kind == TokenKind::Url));
+
+        let prefixed = p("link: https://example.com/page Lesenswert");
+        assert_eq!(prefixed.item_type, ItemType::Link);
+        assert!(prefixed.explicit_type);
+        assert_eq!(prefixed.url.as_deref(), Some("https://example.com/page"));
+        assert_eq!(prefixed.title, "Lesenswert");
     }
 
     #[test]

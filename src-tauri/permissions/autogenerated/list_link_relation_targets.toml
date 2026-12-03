@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-link-relation-targets"
+description = "Enables the list_link_relation_targets command without any pre-configured scope."
+commands.allow = ["list_link_relation_targets"]
+
+[[permission]]
+identifier = "deny-list-link-relation-targets"
+description = "Denies the list_link_relation_targets command without any pre-configured scope."
+commands.deny = ["list_link_relation_targets"]
