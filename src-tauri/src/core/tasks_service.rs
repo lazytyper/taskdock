@@ -4,7 +4,7 @@ use chrono::{DateTime, Duration, NaiveTime, Utc};
 use chrono_tz::Tz;
 use rusqlite::Transaction;
 
-use super::models::{ItemType, TaskStatus};
+use super::models::{ItemType, NoteLinkRef, TaskStatus};
 use super::task_models::{
     CompleteTaskResult, RecurrenceInput, TaskDetail, UndoOutcome, UndoState, UpsertTaskInput,
 };
@@ -12,10 +12,12 @@ use super::task_recurrence::{self as rec, AnchorMode, RecurrenceSpec, DEFAULT_TI
 use super::task_undo::{self, Recorder};
 use super::AppCore;
 use crate::db::tasks_repo::{self as repo, RuleRow, TaskRow};
-use crate::db::{labels, new_id};
+use crate::db::{labels, new_id, notes_repo};
 use crate::error::{CoreError, CoreResult};
 
 const MAX_TITLE_CHARS: usize = 500;
+/// Entspricht dem Limit in `notes_service` für `note_links`.
+const MAX_NOTE_LINKS: usize = 100;
 /// Aufgaben mit Datum, aber ohne Uhrzeit erinnern relativ zu diesem Zeitpunkt.
 const ALL_DAY_REMINDER_TIME: (u32, u32) = (9, 0);
 
@@ -384,6 +386,74 @@ impl AppCore {
             let id = write_task(tx, None, input, now)?;
             recorder.created(&id);
             repo::detail(tx, &id)
+        })
+    }
+
+    /// Legt eine Aufgabe aus einer Notiz an und verknüpft beide über `note_links`.
+    /// Titel, Kategorie, Tags und optionaler Tagesbezug (`linked_date`) werden übernommen;
+    /// `title` überschreibt den Notiztitel, sofern nicht leer.
+    pub fn create_task_from_note(
+        &self,
+        note_id: &str,
+        title: Option<&str>,
+    ) -> CoreResult<TaskDetail> {
+        if uuid::Uuid::parse_str(note_id).is_err() || note_id.len() != 36 {
+            return Err(CoreError::validation("note_id", "Ungültige ID"));
+        }
+        let override_title = title
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_string);
+
+        self.mutate("Aufgabe aus Notiz", &[], |tx, recorder| {
+            let note = notes_repo::get(tx, note_id)?;
+            if note.links.len() >= MAX_NOTE_LINKS {
+                return Err(CoreError::validation(
+                    "links",
+                    format!("Höchstens {MAX_NOTE_LINKS} Verknüpfungen"),
+                ));
+            }
+
+            let category_name = match &note.category_id {
+                Some(id) => labels::category_by_id(tx, id)?.map(|c| c.name),
+                None => None,
+            };
+            let tags: Vec<String> = note.tags.iter().map(|t| t.name.clone()).collect();
+            let input = UpsertTaskInput {
+                title: override_title.unwrap_or_else(|| note.title.clone()),
+                description_md: None,
+                priority: None,
+                category_name,
+                tags,
+                scheduled_date: note.linked_date.clone(),
+                due_time: None,
+                estimated_minutes: None,
+                pinned: false,
+                reminder_offsets: Vec::new(),
+                recurrence: None,
+                timezone: None,
+            };
+
+            let task_id = write_task(tx, None, &input, Utc::now())?;
+            recorder.created(&task_id);
+
+            let mut links: Vec<NoteLinkRef> = note
+                .links
+                .iter()
+                .map(|l| NoteLinkRef {
+                    item_type: l.item_type,
+                    item_id: l.item_id.clone(),
+                })
+                .collect();
+            links.push(NoteLinkRef {
+                item_type: ItemType::Task,
+                item_id: task_id.clone(),
+            });
+            let now = crate::db::now_utc_iso();
+            notes_repo::set_links(tx, note_id, &links, &now)?;
+            notes_repo::touch(tx, note_id, &now)?;
+
+            repo::detail(tx, &task_id)
         })
     }
 
@@ -829,6 +899,68 @@ mod tests {
             "fehlgeschlagene Anlagen hinterlassen nichts"
         );
         assert!(matches!(core.get_task("nope"), Err(CoreError::NotFound(_))));
+    }
+
+    #[test]
+    fn create_task_from_note_links_and_inherits_metadata() {
+        use crate::core::models::{CategoryInput, ItemType, NoteCreateInput};
+
+        let (_dir, core) = core();
+        let cat = core
+            .upsert_category(&CategoryInput {
+                name: "Privat".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let note = core
+            .create_note(&NoteCreateInput {
+                title: "Einkaufsliste".into(),
+                category_id: Some(cat.id),
+                tags: Some(vec!["einkauf".into()]),
+                linked_date: Some("2026-12-03".into()),
+                ..Default::default()
+            })
+            .unwrap();
+
+        let task = core.create_task_from_note(&note.id, None).unwrap();
+        assert_eq!(task.title, "Einkaufsliste");
+        assert_eq!(
+            task.category.as_ref().map(|c| c.name.as_str()),
+            Some("Privat")
+        );
+        assert_eq!(
+            task.tags
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>(),
+            ["einkauf"]
+        );
+        assert_eq!(task.scheduled_date.as_deref(), Some("2026-12-03"));
+
+        let linked = core.list_linked_notes(ItemType::Task, &task.id).unwrap();
+        assert_eq!(linked.len(), 1);
+        assert_eq!(linked[0].id, note.id);
+
+        let refreshed = core.get_note(&note.id).unwrap();
+        assert!(refreshed
+            .links
+            .iter()
+            .any(|l| { l.item_type == ItemType::Task && l.item_id == task.id }));
+
+        let renamed = core
+            .create_task_from_note(&note.id, Some("  Milch holen  "))
+            .unwrap();
+        assert_eq!(renamed.title, "Milch holen");
+        assert_eq!(core.get_note(&note.id).unwrap().links.len(), 2);
+
+        assert!(matches!(
+            core.create_task_from_note("kein-uuid", None),
+            Err(CoreError::Validation { .. })
+        ));
+        assert!(matches!(
+            core.create_task_from_note(&crate::db::new_id(), None),
+            Err(CoreError::NotFound(_))
+        ));
     }
 
     #[test]

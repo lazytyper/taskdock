@@ -43,6 +43,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             task_cmds::list_tasks,
             task_cmds::get_task,
             task_cmds::create_task,
+            task_cmds::create_task_from_note,
             task_cmds::update_task,
             task_cmds::complete_task,
             task_cmds::reopen_task,

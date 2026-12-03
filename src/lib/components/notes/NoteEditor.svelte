@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import Archive from "@lucide/svelte/icons/archive";
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
+  import ListTodo from "@lucide/svelte/icons/list-todo";
   import Pin from "@lucide/svelte/icons/pin";
   import PinOff from "@lucide/svelte/icons/pin-off";
   import Star from "@lucide/svelte/icons/star";
@@ -18,7 +19,9 @@
   import { call, errorMessage, IpcClientError } from "../../ipc/client";
   import { onDomainChanged } from "../../ipc/events";
   import { countTasks, toggleTaskAt } from "../../markdown/checklist";
+  import { focus } from "../../stores/focus.svelte";
   import { notesUi, type EditorMode } from "../../stores/notes.svelte";
+  import { tasksStore } from "../../stores/tasks.svelte";
   import { Autosave, type SaveState } from "../../utils/autosave";
   import CategoryPicker from "./CategoryPicker.svelte";
   import MarkdownEditor from "./MarkdownEditor.svelte";
@@ -195,6 +198,28 @@
   const setTags = (names: string[]) => mutate(() => call(() => commands.setNoteTags(noteId, names)));
   const setLinks = (links: NoteLinkRef[]) => mutate(() => call(() => commands.setNoteLinks(noteId, links)));
 
+  let creatingTask = $state(false);
+
+  /** Speichert die Notiz, legt eine verknüpfte Aufgabe an und springt dorthin. */
+  async function createLinkedTask(): Promise<void> {
+    if (!note || creatingTask) return;
+    creatingTask = true;
+    actionError = null;
+    try {
+      await saver?.flush();
+      const task = await enqueue(() => call(() => commands.createTaskFromNote(noteId, null)));
+      const detail = await call(() => commands.getNote(noteId));
+      adopt(detail);
+      tasksStore.selectedId = task.id;
+      tasksStore.expandedId = task.id;
+      focus.open({ type: "task", id: task.id });
+    } catch (err) {
+      actionError = errorMessage(err);
+    } finally {
+      creatingTask = false;
+    }
+  }
+
   async function createCategory(name: string): Promise<void> {
     actionError = null;
     try {
@@ -328,7 +353,20 @@
           onselect={onfiltertag}
         />
       </div>
-      <NoteLinks links={note.links} onchange={(links) => void setLinks(links)} />
+      <div class="flex flex-wrap items-center gap-2">
+        <NoteLinks links={note.links} onchange={(links) => void setLinks(links)} />
+        <button
+          type="button"
+          disabled={creatingTask}
+          title={m.notes_create_task_hint()}
+          aria-label={m.notes_create_task()}
+          onclick={() => void createLinkedTask()}
+          class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-fg-muted hover:bg-surface-muted hover:text-fg disabled:opacity-40"
+        >
+          <ListTodo size={12} />
+          {m.notes_create_task()}
+        </button>
+      </div>
       {#if actionError}
         <p role="alert" class="text-xs text-danger">{m.error_generic({ message: actionError })}</p>
       {/if}

@@ -52,13 +52,14 @@
   const visible = $derived(filterTasks(all, filter, now, weekStart));
   const counts = $derived(countByFilter(all, now, weekStart));
 
-  // Sprung aus der Suche: Aufgabe markieren und ins Bild holen, sobald sie geladen ist.
+  // Sprung aus Suche/Notiz: Aufgabe markieren, Details öffnen und ins Bild holen.
   let pendingJump = jump?.id ?? null;
   $effect(() => {
     if (pendingJump === null || !visible.some((task) => task.id === pendingJump)) return;
     const id = pendingJump;
     pendingJump = null;
-    tasksStore.select(id);
+    tasksStore.selectedId = id;
+    tasksStore.expandedId = id;
     queueMicrotask(() => {
       const row = document.querySelector<HTMLElement>(`[data-task-id="${id}"]`);
       row?.scrollIntoView({ block: "center" });
