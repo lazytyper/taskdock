@@ -4,10 +4,12 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+mod links;
 mod notes;
 mod search;
 mod taxonomy;
 
+pub use links::*;
 pub use notes::*;
 pub use search::*;
 pub use taxonomy::*;
@@ -20,6 +22,7 @@ pub enum ItemType {
     Task,
     Event,
     Note,
+    Link,
 }
 
 impl ItemType {
@@ -28,6 +31,7 @@ impl ItemType {
             Self::Task => "task",
             Self::Event => "event",
             Self::Note => "note",
+            Self::Link => "link",
         }
     }
 
@@ -36,6 +40,7 @@ impl ItemType {
             "task" => Some(Self::Task),
             "event" => Some(Self::Event),
             "note" => Some(Self::Note),
+            "link" => Some(Self::Link),
             _ => None,
         }
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Archive from "@lucide/svelte/icons/archive";
   import Clock from "@lucide/svelte/icons/clock";
+  import LinkIcon from "@lucide/svelte/icons/link";
   import ListTodo from "@lucide/svelte/icons/list-todo";
   import NotebookPen from "@lucide/svelte/icons/notebook-pen";
   import SearchIcon from "@lucide/svelte/icons/search";
@@ -84,6 +85,7 @@
     { id: "task", label: m.search_type_tasks },
     { id: "event", label: m.search_type_events },
     { id: "note", label: m.search_type_notes },
+    { id: "link", label: m.search_type_links },
   ];
   const ranges: { id: RangePreset; label: () => string }[] = [
     { id: "any", label: m.search_range_any },
@@ -205,8 +207,8 @@
           >
             <span class="mt-0.5 text-fg-muted" aria-hidden="true">
               {#if hit.item_type === "task"}<ListTodo size={15} />{:else if hit.item_type === "event"}<Clock
-                  size={15}
-                />{:else}<NotebookPen size={15} />{/if}
+                size={15}
+                />{:else if hit.item_type === "link"}<LinkIcon size={15} />{:else}<NotebookPen size={15} />{/if}
             </span>
             <span class="min-w-0 flex-1">
               <span class="flex flex-wrap items-center gap-2">

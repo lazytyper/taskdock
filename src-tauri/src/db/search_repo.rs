@@ -52,6 +52,7 @@ pub fn search(
                        WHEN 'note' THEN n.updated_at
                        WHEN 'task' THEN t.updated_at
                        WHEN 'event' THEN e.start_at
+                       WHEN 'link' THEN l.updated_at
                    END AS item_date,
                    CASE search_index.item_type
                        WHEN 'note' THEN n.is_archived
@@ -62,6 +63,7 @@ pub fn search(
             LEFT JOIN notes n  ON search_index.item_type = 'note'  AND n.id = search_index.item_id
             LEFT JOIN tasks t  ON search_index.item_type = 'task'  AND t.id = search_index.item_id
             LEFT JOIN events e ON search_index.item_type = 'event' AND e.id = search_index.item_id
+            LEFT JOIN links l  ON search_index.item_type = 'link'  AND l.id = search_index.item_id
             WHERE search_index MATCH :query
               AND (:types = '' OR instr(:types || ',', ',' || search_index.item_type || ',') > 0)
          )

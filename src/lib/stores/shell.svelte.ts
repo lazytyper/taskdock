@@ -1,4 +1,4 @@
-export const VIEWS = ["today", "tasks", "events", "calendar", "notes", "search", "archive", "settings"] as const;
+export const VIEWS = ["today", "tasks", "events", "calendar", "notes", "links", "search", "archive", "settings"] as const;
 export type ViewId = (typeof VIEWS)[number];
 
 export class ShellStore {

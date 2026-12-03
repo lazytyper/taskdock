@@ -78,6 +78,17 @@ export const commands = {
 	setNoteLinks: (id: string, links: NoteLinkRef[], options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_note_links", { id, links }, options)),
 	listLinkedNotes: (itemType: ItemType, itemId: string, options?: InvokeOptions) => typedError<NoteSummary_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_linked_notes", { itemType, itemId }, options)),
 	listLinkTargets: (query: string, limit: number | null, options?: InvokeOptions) => typedError<LinkedItem_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_link_targets", { query, limit }, options)),
+	listLinks: (filter: LinkFilter_Deserialize, options?: InvokeOptions) => typedError<LinkSummary[], IpcError_Serialize>(__TAURI_INVOKE("list_links", { filter }, options)),
+	getLink: (id: string, options?: InvokeOptions) => typedError<LinkDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("get_link", { id }, options)),
+	createLink: (input: LinkCreateInput_Deserialize, options?: InvokeOptions) => typedError<LinkDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_link", { input }, options)),
+	updateLink: (id: string, patch: LinkPatch_Deserialize, options?: InvokeOptions) => typedError<LinkDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("update_link", { id, patch }, options)),
+	deleteLink: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_link", { id }, options)),
+	setLinkTags: (id: string, tags: string[], options?: InvokeOptions) => typedError<LinkDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_link_tags", { id, tags }, options)),
+	setLinkRelations: (id: string, relations: LinkRelationRef[], options?: InvokeOptions) => typedError<LinkDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_link_relations", { id, relations }, options)),
+	listLinkRelationTargets: (query: string, limit: number | null, options?: InvokeOptions) => typedError<LinkedItem_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("list_link_relation_targets", { query, limit }, options)),
+	createNoteFromLink: (linkId: string, options?: InvokeOptions) => typedError<NoteDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_note_from_link", { linkId }, options)),
+	createTaskFromLink: (linkId: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("create_task_from_link", { linkId }, options)),
+	classifyLinkUrl: (url: string, options?: InvokeOptions) => typedError<LinkCategory, IpcError_Serialize>(__TAURI_INVOKE("classify_link_url", { url }, options)),
 	listTaxonomy: (options?: InvokeOptions) => typedError<TaxonomyBundle_Serialize, IpcError_Serialize>(__TAURI_INVOKE("list_taxonomy", undefined, options)),
 	upsertCategory: (input: CategoryInput_Deserialize, options?: InvokeOptions) => typedError<Category_Serialize, IpcError_Serialize>(__TAURI_INVOKE("upsert_category", { input }, options)),
 	searchGlobal: (query: string, filter: SearchFilter_Deserialize, options?: InvokeOptions) => typedError<SearchHit[], IpcError_Serialize>(__TAURI_INVOKE("search_global", { query, filter }, options)),
@@ -239,7 +250,7 @@ export type DomainChanged = {
 	ids: string[],
 };
 
-export type DomainEntity = "task" | "event" | "note" | "taxonomy" | "reminder" | "settings";
+export type DomainEntity = "task" | "event" | "note" | "link" | "taxonomy" | "reminder" | "settings";
 
 export type ErrorCode = "Validation" | "NotFound" | "Conflict" | "Database" | "Io" | "PlatformUnsupported";
 
@@ -392,7 +403,122 @@ export type IpcError_Serialize = {
 	field: string | null,
 };
 
-export type ItemType = "task" | "event" | "note";
+export type ItemType = "task" | "event" | "note" | "link";
+
+/**  Heuristische Link-Kategorie (Host/Pfad, offline). */
+export type LinkCategory = "youtube_video" | "social_post" | "song" | "webpage" | "article" | "other";
+
+export type LinkCreateInput = LinkCreateInput_Serialize | LinkCreateInput_Deserialize;
+
+export type LinkCreateInput_Deserialize = {
+	url: string,
+	title?: string | null,
+	description?: string | null,
+	/**  Wenn gesetzt, überschreibt die Host-/Pfad-Heuristik. */
+	category?: LinkCategory | null,
+	tags?: string[] | null,
+	relations?: LinkRelationRef[] | null,
+	is_favorite?: boolean | null,
+};
+
+export type LinkCreateInput_Serialize = {
+	url: string,
+	title: string | null,
+	description: string | null,
+	/**  Wenn gesetzt, überschreibt die Host-/Pfad-Heuristik. */
+	category: LinkCategory | null,
+	tags: string[] | null,
+	relations: LinkRelationRef[] | null,
+	is_favorite: boolean | null,
+};
+
+export type LinkDetail = LinkDetail_Serialize | LinkDetail_Deserialize;
+
+export type LinkDetail_Deserialize = {
+	id: string,
+	url: string,
+	title: string,
+	description: string,
+	category: LinkCategory,
+	is_favorite: boolean,
+	tags: TagRef_Deserialize[],
+	relations: LinkedItem_Deserialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+export type LinkDetail_Serialize = {
+	id: string,
+	url: string,
+	title: string,
+	description: string,
+	category: LinkCategory,
+	is_favorite: boolean,
+	tags: TagRef_Serialize[],
+	relations: LinkedItem_Serialize[],
+	created_at: string,
+	updated_at: string,
+};
+
+export type LinkFilter = LinkFilter_Serialize | LinkFilter_Deserialize;
+
+export type LinkFilter_Deserialize = {
+	favorites_only?: boolean | null,
+	category?: LinkCategory | null,
+	tag_id?: string | null,
+	/**  Freitextsuche über FTS5 (Titel, URL, Beschreibung, Tags) */
+	query?: string | null,
+	sort?: LinkSort | null,
+	limit?: number | null,
+};
+
+export type LinkFilter_Serialize = {
+	favorites_only: boolean | null,
+	category: LinkCategory | null,
+	tag_id: string | null,
+	/**  Freitextsuche über FTS5 (Titel, URL, Beschreibung, Tags) */
+	query: string | null,
+	sort: LinkSort | null,
+	limit: number | null,
+};
+
+export type LinkPatch = LinkPatch_Serialize | LinkPatch_Deserialize;
+
+export type LinkPatch_Deserialize = {
+	url?: string | null,
+	title?: string | null,
+	description?: string | null,
+	category?: LinkCategory | null,
+	is_favorite?: boolean | null,
+};
+
+export type LinkPatch_Serialize = {
+	url: string | null,
+	title: string | null,
+	description: string | null,
+	category: LinkCategory | null,
+	is_favorite: boolean | null,
+};
+
+export type LinkRelationRef = {
+	item_type: ItemType,
+	item_id: string,
+};
+
+export type LinkSort = "updated" | "created" | "title";
+
+export type LinkSummary = {
+	id: string,
+	url: string,
+	title: string,
+	description: string,
+	category: LinkCategory,
+	is_favorite: boolean,
+	tag_names: string[],
+	relation_count: number,
+	created_at: string,
+	updated_at: string,
+};
 
 /**  Aufgabe oder Termin, mit dem eine Notiz verknüpft ist (bzw. verknüpft werden kann). */
 export type LinkedItem = LinkedItem_Serialize | LinkedItem_Deserialize;
@@ -622,6 +748,8 @@ export type ParsedCapturePreview_Deserialize = {
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time?: string | null,
 	recurrence?: RecurrenceSpec_Deserialize | null,
+	/**  Erkannte Bookmark-URL (Typ Link) */
+	url?: string | null,
 	tokens: ParsedToken[],
 };
 
@@ -641,6 +769,8 @@ export type ParsedCapturePreview_Serialize = {
 	/**  `HH:MM`, nur bei Zeitspannen */
 	end_time: string | null,
 	recurrence: RecurrenceSpec_Serialize | null,
+	/**  Erkannte Bookmark-URL (Typ Link) */
+	url: string | null,
 	tokens: ParsedToken[],
 };
 
@@ -1173,7 +1303,7 @@ export type TaxonomyBundle_Serialize = {
 
 export type ThemePreference = "system" | "light" | "dark";
 
-export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range" | "recurrence";
+export type TokenKind = "mode_prefix" | "tag" | "category" | "priority" | "reminder" | "date" | "time" | "time_range" | "recurrence" | "url";
 
 export type TrayState = "active" | 
 /**  Kein Tray-Host (z. B. GNOME ohne AppIndicator-Erweiterung) oder Erstellung fehlgeschlagen. */

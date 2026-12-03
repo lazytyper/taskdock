@@ -139,12 +139,6 @@ impl AppCore {
     pub fn submit_quick_input(&self, commit: &QuickCaptureCommit) -> CoreResult<CreatedItemRef> {
         let now = parse_local_now(&commit.now_iso)?;
         let preview = nlp::parse_with(&commit.raw, now, &commit.dismissed, commit.type_override);
-        if preview.title.trim().is_empty() {
-            return Err(CoreError::validation(
-                "raw",
-                "Der Titel darf nicht leer sein",
-            ));
-        }
         let timezone = if commit.timezone.trim().is_empty() {
             DEFAULT_TIMEZONE
         } else {
@@ -152,6 +146,12 @@ impl AppCore {
         };
 
         if let Some(target) = &commit.target_id {
+            if preview.title.trim().is_empty() {
+                return Err(CoreError::validation(
+                    "raw",
+                    "Der Titel darf nicht leer sein",
+                ));
+            }
             let existing = self.get_task(target)?;
             let input = task_input_from_preview(&preview, Some(&existing), timezone)?;
             let updated = self.update_task(target, &input)?;
@@ -164,6 +164,12 @@ impl AppCore {
 
         match preview.item_type {
             ItemType::Task => {
+                if preview.title.trim().is_empty() {
+                    return Err(CoreError::validation(
+                        "raw",
+                        "Der Titel darf nicht leer sein",
+                    ));
+                }
                 let input = task_input_from_preview(&preview, None, timezone)?;
                 let created = self.create_task(&input)?;
                 Ok(CreatedItemRef {
@@ -172,8 +178,22 @@ impl AppCore {
                     title: created.title,
                 })
             }
-            ItemType::Event => self.capture_event(&preview, now.date(), timezone),
+            ItemType::Event => {
+                if preview.title.trim().is_empty() {
+                    return Err(CoreError::validation(
+                        "raw",
+                        "Der Titel darf nicht leer sein",
+                    ));
+                }
+                self.capture_event(&preview, now.date(), timezone)
+            }
             ItemType::Note => {
+                if preview.title.trim().is_empty() {
+                    return Err(CoreError::validation(
+                        "raw",
+                        "Der Titel darf nicht leer sein",
+                    ));
+                }
                 let id = self.db.write(|tx| {
                     capture_repo::insert_note(
                         tx,
@@ -188,7 +208,34 @@ impl AppCore {
                     title: preview.title,
                 })
             }
+            ItemType::Link => self.capture_link(&preview),
         }
+    }
+
+    fn capture_link(&self, preview: &ParsedCapturePreview) -> CoreResult<CreatedItemRef> {
+        use super::models::LinkCreateInput;
+        let url = preview.url.clone().ok_or_else(|| {
+            CoreError::validation("url", "Keine URL erkannt – Prefix „link:“ oder volle URL")
+        })?;
+        let title = if preview.title.trim().is_empty() {
+            None
+        } else {
+            Some(preview.title.clone())
+        };
+        let created = self.create_link(&LinkCreateInput {
+            url,
+            title,
+            description: None,
+            category: None,
+            tags: Some(preview.tags.clone()),
+            relations: None,
+            is_favorite: None,
+        })?;
+        Ok(CreatedItemRef {
+            item_type: ItemType::Link,
+            id: created.id,
+            title: created.title,
+        })
     }
 
     fn capture_event(

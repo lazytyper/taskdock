@@ -34,7 +34,8 @@ pub fn list(conn: &Connection) -> CoreResult<TaxonomyBundle> {
 
     let mut stmt = conn.prepare_cached(
         "SELECT t.id, t.name, t.color,
-                (SELECT count(*) FROM item_tags it WHERE it.tag_id = t.id) AS usage_count
+                (SELECT count(*) FROM item_tags it WHERE it.tag_id = t.id)
+              + (SELECT count(*) FROM link_tags lt WHERE lt.tag_id = t.id) AS usage_count
          FROM tags t
          ORDER BY t.name COLLATE NOCASE",
     )?;

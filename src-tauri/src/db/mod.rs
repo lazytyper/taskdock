@@ -3,6 +3,7 @@
 pub mod capture_repo;
 pub mod events_repo;
 pub mod labels;
+pub mod links_repo;
 pub mod migrator;
 pub mod notes_repo;
 pub mod reminders_repo;
