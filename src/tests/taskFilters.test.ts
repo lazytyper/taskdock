@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TaskSummary } from "../lib/utils/taskTypes";
-import { countByFilter, endOfWeek, filterTasks, isOverdue, taskDay } from "../lib/utils/taskFilters";
+import {
+  completedDay,
+  countByFilter,
+  endOfWeek,
+  filterTasks,
+  isCompletedOnDay,
+  isOverdue,
+  taskDay,
+} from "../lib/utils/taskFilters";
 
 // Dienstag, 1. Dezember 2026, 10:00 Uhr (lokale Zeit)
 const now = new Date(2026, 11, 1, 10, 0, 0);
@@ -54,6 +62,23 @@ describe("taskDay", () => {
     const due = new Date(2026, 11, 9, 8, 30).toISOString();
     expect(taskDay({ scheduled_date: null, due_at: due })).toBe("2026-12-09");
     expect(taskDay({ scheduled_date: null, due_at: null })).toBeNull();
+  });
+});
+
+describe("isCompletedOnDay", () => {
+  it("erkennt Erledigungen am lokalen Kalendertag", () => {
+    const doneToday = task({
+      status: "done",
+      completed_at: new Date(2026, 11, 1, 9, 30).toISOString(),
+    });
+    const doneYesterday = task({
+      status: "canceled",
+      completed_at: new Date(2026, 10, 30, 22, 0).toISOString(),
+    });
+    expect(completedDay(doneToday)).toBe("2026-12-01");
+    expect(isCompletedOnDay(doneToday, "2026-12-01")).toBe(true);
+    expect(isCompletedOnDay(doneYesterday, "2026-12-01")).toBe(false);
+    expect(isCompletedOnDay(task({ status: "open" }), "2026-12-01")).toBe(false);
   });
 });
 

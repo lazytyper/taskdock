@@ -37,7 +37,7 @@ Syntax: `morgen`/`übermorgen`, Wochentage (`Freitag`, `am Montag`, `nächsten D
 Aufgabenverwaltung:
 
 - Aufgabenliste mit **Inline-Bearbeitung** (Doppelklick oder `F2` für den Titel, Pfeil rechts für Details: Beschreibung, Datum/Uhrzeit, Priorität, Kategorie, Tags, Erinnerung, Wiederholung, Aufwand, Unteraufgaben – `Strg+Enter` speichert, `Esc` verwirft). Bestehende Aufgaben lassen sich auch in der Eingabezeile bearbeiten (Stift-Symbol „In der Eingabezeile bearbeiten“).
-- Filter: Alle, Heute, Morgen, Diese Woche, Überfällig, Ohne Termin, Hohe Priorität, Erledigt. Überfällige Aufgaben sind rot hervorgehoben; die Ansicht „Heute“ trennt Überfälliges und Heutiges.
+- Filter: Alle, Heute, Morgen, Diese Woche, Überfällig, Ohne Termin, Hohe Priorität, Erledigt. Überfällige Aufgaben sind rot hervorgehoben; die Ansicht „Heute“ zeigt offene (Überfällig / Heute) und eine Sektion „Heute erledigt“ mit Links zu Archiv und Filter „Erledigt“.
 - Sortierung „Automatisch“ (angeheftet, Priorität, Termin) oder „Manuell“ mit Drag-and-drop (alternativ `Alt+↑/↓` auf einer fokussierten Aufgabe).
 - Anheften, Duplizieren, Archivieren (erledigte/abgebrochene Aufgaben erscheinen im Archiv), Löschen, Unteraufgaben.
 - Wiederkehrende Aufgaben (täglich, werktags, wöchentlich, alle 2 Wochen, monatlich, jährlich): Beim Erledigen entsteht die nächste Instanz (Termin-basiert oder ab Erledigung), inklusive Tags, Erinnerungen und offener Unteraufgaben.

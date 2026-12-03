@@ -9,6 +9,7 @@
   import { focus } from "../stores/focus.svelte";
   import { Resource } from "../stores/resource.svelte";
   import { settings } from "../stores/settings.svelte";
+  import { shell } from "../stores/shell.svelte";
   import { tasksStore } from "../stores/tasks.svelte";
   import { countByFilter, filterTasks, type TaskFilterId } from "../utils/taskFilters";
 
@@ -23,7 +24,7 @@
   }
 
   const jump = focus.take("task");
-  let filter = $state<TaskFilterId>(jump?.archived ? "done" : "all");
+  let filter = $state<TaskFilterId>(jump?.archived ? "done" : (shell.takeTasksFilter() ?? "all"));
   let sort = $state<TaskSort>(storedSort());
   let now = $state(new Date());
 

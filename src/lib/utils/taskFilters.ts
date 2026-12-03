@@ -11,6 +11,20 @@ export function isClosed(task: Pick<TaskSummary, "status">): boolean {
   return task.status === "done" || task.status === "canceled";
 }
 
+/** Lokaler Kalendertag der Erledigung (`completed_at`), sonst `null`. */
+export function completedDay(task: Pick<TaskSummary, "completed_at">): string | null {
+  if (!task.completed_at) return null;
+  return toLocalDateString(new Date(task.completed_at));
+}
+
+/** Erledigt/abgebrochen an dem angegebenen lokalen Kalendertag. */
+export function isCompletedOnDay(
+  task: Pick<TaskSummary, "status" | "completed_at">,
+  day: string,
+): boolean {
+  return isClosed(task) && completedDay(task) === day;
+}
+
 /** Maßgeblicher lokaler Kalendertag einer Aufgabe: geplanter Tag, sonst Tag der Fälligkeit. */
 export function taskDay(task: Pick<TaskSummary, "scheduled_date" | "due_at">): string | null {
   if (task.scheduled_date) return task.scheduled_date;
