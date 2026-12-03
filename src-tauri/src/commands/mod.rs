@@ -51,6 +51,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             task_cmds::archive_task,
             task_cmds::delete_task,
             task_cmds::duplicate_task,
+            task_cmds::schedule_task_dates,
             task_cmds::set_task_pinned,
             task_cmds::reorder_task,
             task_cmds::add_subtask,

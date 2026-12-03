@@ -122,6 +122,17 @@ export class TasksStore {
     }
   }
 
+  /** Legt zusätzliche offene Instanzen für manuell gewählte Termine an. */
+  async scheduleDates(id: string, dates: string[]): Promise<TaskDetail[] | undefined> {
+    const cleaned = [...new Set(dates.map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))];
+    if (cleaned.length === 0) return [];
+    const created = await this.run(() => call(() => commands.scheduleTaskDates(id, cleaned)));
+    if (created) {
+      this.show(m.tasks_toast_dates_scheduled({ count: created.length }), "info", true);
+    }
+    return created;
+  }
+
   async setPinned(id: string, pinned: boolean): Promise<void> {
     await this.run(() => call(() => commands.setTaskPinned(id, pinned)));
   }

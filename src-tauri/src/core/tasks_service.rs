@@ -78,34 +78,71 @@ fn clean_title(title: &str) -> CoreResult<String> {
     Ok(title.to_string())
 }
 
+/// Fester Erinnerungszeitpunkt aus lokalem Datum (+ optionaler Uhrzeit).
+fn absolute_reminder(
+    tz: Tz,
+    date: Option<&str>,
+    time: Option<&str>,
+) -> CoreResult<Option<DateTime<Utc>>> {
+    let Some(date) = date.map(str::trim).filter(|d| !d.is_empty()) else {
+        if time.is_some() {
+            return Err(CoreError::validation(
+                "reminder_time",
+                "Eine Erinnerungsuhrzeit benötigt ein Datum",
+            ));
+        }
+        return Ok(None);
+    };
+    let day = rec::parse_day("reminder_date", date)?;
+    let hm = match time.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => rec::parse_hm("reminder_time", t)?,
+        None => {
+            let (h, m) = ALL_DAY_REMINDER_TIME;
+            NaiveTime::from_hms_opt(h, m, 0).unwrap_or_default()
+        }
+    };
+    Ok(Some(rec::local_to_utc(tz, day.and_time(hm))))
+}
+
 fn write_reminders(
     tx: &Transaction<'_>,
     task_id: &str,
     base: Option<DateTime<Utc>>,
     offsets: &[u32],
+    absolute: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
 ) -> CoreResult<()> {
     repo::delete_open_reminders(tx, task_id)?;
-    if offsets.is_empty() {
+    if !offsets.is_empty() {
+        let Some(base) = base else {
+            return Err(CoreError::validation(
+                "reminder_offsets",
+                "Eine Erinnerung benötigt ein Datum",
+            ));
+        };
+        let mut offsets = offsets.to_vec();
+        offsets.sort_unstable();
+        offsets.dedup();
+        for offset in offsets {
+            let trigger = base - Duration::minutes(i64::from(offset));
+            let stored = -i32::try_from(offset)
+                .map_err(|_| CoreError::validation("reminder_offsets", "Vorlaufzeit zu groß"))?;
+            repo::insert_reminder(
+                tx,
+                task_id,
+                &repo::new_reminder(rec::format_utc(trigger), Some(stored)),
+            )?;
+        }
         return Ok(());
     }
-    let Some(base) = base else {
-        return Err(CoreError::validation(
-            "reminder_offsets",
-            "Eine Erinnerung benötigt ein Datum",
-        ));
-    };
-    let mut offsets = offsets.to_vec();
-    offsets.sort_unstable();
-    offsets.dedup();
-    for offset in offsets {
-        let trigger = base - Duration::minutes(i64::from(offset));
-        let stored = -i32::try_from(offset)
-            .map_err(|_| CoreError::validation("reminder_offsets", "Vorlaufzeit zu groß"))?;
-        repo::insert_reminder(
-            tx,
-            task_id,
-            &repo::new_reminder(rec::format_utc(trigger), Some(stored)),
-        )?;
+    if let Some(trigger) = absolute {
+        if trigger >= now {
+            repo::insert_reminder(
+                tx,
+                task_id,
+                &repo::new_reminder(rec::format_utc(trigger), None),
+            )?;
+        }
     }
     Ok(())
 }
@@ -231,7 +268,19 @@ fn write_task(
         }
     }
     labels::set_item_tags(tx, ItemType::Task, &row.id, &input.tags)?;
-    write_reminders(tx, &row.id, schedule.reminder_base, &input.reminder_offsets)?;
+    let absolute = absolute_reminder(
+        tz,
+        input.reminder_date.as_deref(),
+        input.reminder_time.as_deref(),
+    )?;
+    write_reminders(
+        tx,
+        &row.id,
+        schedule.reminder_base,
+        &input.reminder_offsets,
+        absolute,
+        now,
+    )?;
     Ok(row.id)
 }
 
@@ -349,6 +398,119 @@ fn spawn_next_instance(
     Ok(Some(new_id_value))
 }
 
+/// Kopiert eine Aufgabe; optional mit neuem `scheduled_date` und ohne Serie.
+fn clone_task_row(
+    tx: &Transaction<'_>,
+    source_id: &str,
+    scheduled_date: Option<&str>,
+    copy_recurrence: bool,
+    recorder: &mut Recorder,
+) -> CoreResult<TaskDetail> {
+    let source = repo::require_row(tx, source_id)?;
+    let now = rec::format_utc(Utc::now());
+    let copy_id = new_id();
+    let rule_id = if copy_recurrence {
+        match &source.recurrence_rule_id {
+            Some(rid) => match repo::load_rule(tx, rid)? {
+                Some(rule) => {
+                    let copy = RuleRow {
+                        id: new_id(),
+                        occurrence_count: 0,
+                        created_at: now.clone(),
+                        updated_at: now.clone(),
+                        ..rule
+                    };
+                    repo::upsert_rule(tx, &copy)?;
+                    Some(copy.id)
+                }
+                None => None,
+            },
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let (scheduled_date, due_at, due_is_all_day) = match scheduled_date {
+        Some(date) => {
+            let day = rec::parse_day("scheduled_date", date)?;
+            let due_at = if !source.due_is_all_day {
+                source
+                    .due_at
+                    .as_deref()
+                    .map(|at| {
+                        let tz = rec::parse_timezone(DEFAULT_TIMEZONE)?;
+                        let local = rec::utc_to_local(tz, rec::parse_utc("due_at", at)?);
+                        Ok::<_, CoreError>(rec::format_utc(rec::local_to_utc(
+                            tz,
+                            day.and_time(local.time()),
+                        )))
+                    })
+                    .transpose()?
+            } else {
+                None
+            };
+            let all_day = source.due_is_all_day || due_at.is_none();
+            (Some(date.to_string()), due_at, all_day)
+        }
+        None => (
+            source.scheduled_date.clone(),
+            source.due_at.clone(),
+            source.due_is_all_day,
+        ),
+    };
+    let skip_reminders = scheduled_date.is_some() && !copy_recurrence;
+
+    let copy = TaskRow {
+        id: copy_id.clone(),
+        status: TaskStatus::Open.as_str().to_string(),
+        completed_at: None,
+        recurrence_rule_id: rule_id,
+        scheduled_date,
+        due_at,
+        due_is_all_day,
+        created_at: now.clone(),
+        updated_at: now.clone(),
+        ..source.clone()
+    };
+    repo::insert_row(tx, &copy)?;
+    recorder.created(&copy_id);
+    repo::set_sort_order(tx, &copy_id, source.sort_order + 0.5)?;
+    for sub in repo::load_subtasks(tx, source_id)? {
+        repo::insert_subtask(
+            tx,
+            &repo::SubtaskRow {
+                id: new_id(),
+                task_id: copy_id.clone(),
+                is_done: false,
+                completed_at: None,
+                created_at: now.clone(),
+                updated_at: now.clone(),
+                ..sub
+            },
+        )?;
+    }
+    let tags: Vec<String> = labels::tags_of(tx, ItemType::Task, source_id)?
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    labels::set_item_tags(tx, ItemType::Task, &copy_id, &tags)?;
+    if !skip_reminders
+        && (source.status == TaskStatus::Open.as_str() || source.status == "in_progress")
+    {
+        for r in repo::load_reminders(tx, source_id)? {
+            if matches!(r.status.as_str(), "pending" | "snoozed") {
+                repo::insert_reminder(
+                    tx,
+                    &copy_id,
+                    &repo::new_reminder(r.trigger_at, r.offset_minutes),
+                )?;
+            }
+        }
+    }
+    repo::detail(tx, &copy_id)
+}
+
 impl AppCore {
     /// Führt eine Schreiboperation in einer Transaktion aus und legt dafür einen
     /// Undo-Eintrag an, sofern sich der Zustand der betroffenen Aufgaben geändert hat.
@@ -390,7 +552,7 @@ impl AppCore {
     }
 
     /// Legt eine Aufgabe aus einer Notiz an und verknüpft beide über `note_links`.
-    /// Titel, Kategorie, Tags und optionaler Tagesbezug (`linked_date`) werden übernommen;
+    /// Titel, Inhalt, Kategorie, Tags und optionaler Tagesbezug (`linked_date`) werden übernommen;
     /// `title` überschreibt den Notiztitel, sofern nicht leer.
     pub fn create_task_from_note(
         &self,
@@ -419,9 +581,10 @@ impl AppCore {
                 None => None,
             };
             let tags: Vec<String> = note.tags.iter().map(|t| t.name.clone()).collect();
+            let description = note.content_md.trim();
             let input = UpsertTaskInput {
                 title: override_title.unwrap_or_else(|| note.title.clone()),
-                description_md: None,
+                description_md: (!description.is_empty()).then(|| note.content_md.clone()),
                 priority: None,
                 category_name,
                 tags,
@@ -430,6 +593,8 @@ impl AppCore {
                 estimated_minutes: None,
                 pinned: false,
                 reminder_offsets: Vec::new(),
+                reminder_date: None,
+                reminder_time: None,
                 recurrence: None,
                 timezone: None,
             };
@@ -539,69 +704,55 @@ impl AppCore {
 
     pub fn duplicate_task(&self, id: &str) -> CoreResult<TaskDetail> {
         self.mutate("Aufgabe dupliziert", &[], |tx, recorder| {
+            let detail = clone_task_row(tx, id, None, true, recorder)?;
+            Ok(detail)
+        })
+    }
+
+    /// Legt zusätzliche offene Instanzen derselben Aufgabe für die angegebenen
+    /// Kalendertage an (ohne gemeinsame Wiederholungsregel). Die Quelle bleibt unverändert.
+    pub fn schedule_task_dates(
+        &self,
+        id: &str,
+        dates: &[String],
+    ) -> CoreResult<Vec<TaskDetail>> {
+        if dates.is_empty() {
+            return Err(CoreError::validation(
+                "dates",
+                "Mindestens ein Termin erforderlich",
+            ));
+        }
+        let mut cleaned = Vec::new();
+        for date in dates {
+            let day = rec::parse_day("dates", date.trim())?;
+            cleaned.push(day.to_string());
+        }
+        cleaned.sort();
+        cleaned.dedup();
+
+        self.mutate("Termine geplant", &[], |tx, recorder| {
             let source = repo::require_row(tx, id)?;
-            let now = rec::format_utc(Utc::now());
-            let copy_id = new_id();
-            let rule_id = match &source.recurrence_rule_id {
-                Some(rid) => match repo::load_rule(tx, rid)? {
-                    Some(rule) => {
-                        let copy = RuleRow {
-                            id: new_id(),
-                            occurrence_count: 0,
-                            created_at: now.clone(),
-                            updated_at: now.clone(),
-                            ..rule
-                        };
-                        repo::upsert_rule(tx, &copy)?;
-                        Some(copy.id)
-                    }
-                    None => None,
-                },
-                None => None,
-            };
-            let copy = TaskRow {
-                id: copy_id.clone(),
-                status: TaskStatus::Open.as_str().to_string(),
-                completed_at: None,
-                recurrence_rule_id: rule_id,
-                created_at: now.clone(),
-                updated_at: now.clone(),
-                ..source.clone()
-            };
-            repo::insert_row(tx, &copy)?;
-            recorder.created(&copy_id);
-            repo::set_sort_order(tx, &copy_id, source.sort_order + 0.5)?;
-            for sub in repo::load_subtasks(tx, id)? {
-                repo::insert_subtask(
-                    tx,
-                    &repo::SubtaskRow {
-                        id: new_id(),
-                        task_id: copy_id.clone(),
-                        is_done: false,
-                        completed_at: None,
-                        created_at: now.clone(),
-                        updated_at: now.clone(),
-                        ..sub
-                    },
-                )?;
-            }
-            let tags: Vec<String> = labels::tags_of(tx, ItemType::Task, id)?
-                .into_iter()
-                .map(|t| t.name)
-                .collect();
-            labels::set_item_tags(tx, ItemType::Task, &copy_id, &tags)?;
-            if source.status == TaskStatus::Open.as_str() || source.status == "in_progress" {
-                for r in repo::load_reminders(tx, id)? {
-                    if matches!(r.status.as_str(), "pending" | "snoozed") {
-                        repo::insert_reminder(
-                            tx,
-                            &copy_id,
-                            &repo::new_reminder(r.trigger_at, r.offset_minutes),
-                        )?;
-                    }
+            let source_date = source.scheduled_date.clone();
+            let mut created = Vec::new();
+            for date in &cleaned {
+                if source_date.as_deref() == Some(date.as_str()) {
+                    continue;
                 }
+                created.push(clone_task_row(
+                    tx,
+                    id,
+                    Some(date.as_str()),
+                    false,
+                    recorder,
+                )?);
             }
-            repo::detail(tx, &copy_id)
+            if created.is_empty() {
+                return Err(CoreError::validation(
+                    "dates",
+                    "Keine neuen Termine (bereits vergeben oder identisch mit der Quelle)",
+                ));
+            }
+            Ok(created)
         })
     }
 
@@ -819,6 +970,8 @@ mod tests {
             estimated_minutes: None,
             pinned: false,
             reminder_offsets: Vec::new(),
+            reminder_date: None,
+            reminder_time: None,
             recurrence: None,
             timezone: None,
         }
@@ -889,6 +1042,11 @@ mod tests {
             ..input("x")
         };
         assert!(core.create_task(&reminder_without_date).is_err());
+        let reminder_time_without_date = UpsertTaskInput {
+            reminder_time: Some("10:00".into()),
+            ..input("x")
+        };
+        assert!(core.create_task(&reminder_time_without_date).is_err());
         let bad_tz = UpsertTaskInput {
             timezone: Some("Mars/Base".into()),
             ..input("x")
@@ -915,6 +1073,7 @@ mod tests {
         let note = core
             .create_note(&NoteCreateInput {
                 title: "Einkaufsliste".into(),
+                content_md: Some("- Milch\n- Brot".into()),
                 category_id: Some(cat.id),
                 tags: Some(vec!["einkauf".into()]),
                 linked_date: Some("2026-12-03".into()),
@@ -924,6 +1083,7 @@ mod tests {
 
         let task = core.create_task_from_note(&note.id, None).unwrap();
         assert_eq!(task.title, "Einkaufsliste");
+        assert_eq!(task.description_md, "- Milch\n- Brot");
         assert_eq!(
             task.category.as_ref().map(|c| c.name.as_str()),
             Some("Privat")
@@ -961,6 +1121,51 @@ mod tests {
             core.create_task_from_note(&crate::db::new_id(), None),
             Err(CoreError::NotFound(_))
         ));
+    }
+
+    #[test]
+    fn absolute_reminder_without_due_date() {
+        let (_dir, core) = core();
+        let task = core
+            .create_task_at(
+                &UpsertTaskInput {
+                    reminder_date: Some("2026-12-10".into()),
+                    reminder_time: Some("18:30".into()),
+                    timezone: Some("Europe/Berlin".into()),
+                    ..input("Anrufen")
+                },
+                at(3, 9, 0),
+            )
+            .unwrap();
+        assert!(task.scheduled_date.is_none());
+        assert_eq!(task.reminders.len(), 1);
+        assert_eq!(task.reminders[0].offset_minutes, None);
+        assert_eq!(task.reminders[0].trigger_at, "2026-12-10T17:30:00.000Z");
+    }
+
+    #[test]
+    fn schedule_task_dates_creates_extra_instances() {
+        let (_dir, core) = core();
+        let source = core
+            .create_task(&UpsertTaskInput {
+                scheduled_date: Some("2026-12-03".into()),
+                tags: vec!["arbeit".into()],
+                ..input("Bericht")
+            })
+            .unwrap();
+        let created = core
+            .schedule_task_dates(&source.id, &["2026-12-05".into(), "2026-12-03".into(), "2026-12-08".into()])
+            .unwrap();
+        assert_eq!(created.len(), 2);
+        let mut dates: Vec<_> = created
+            .iter()
+            .map(|t| t.scheduled_date.clone().unwrap())
+            .collect();
+        dates.sort();
+        assert_eq!(dates, ["2026-12-05", "2026-12-08"]);
+        assert!(created.iter().all(|t| t.recurrence.is_none()));
+        assert!(created.iter().all(|t| t.title == "Bericht"));
+        assert_eq!(open_tasks(&core).len(), 3);
     }
 
     #[test]

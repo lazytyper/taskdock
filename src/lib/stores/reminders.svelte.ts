@@ -1,7 +1,6 @@
 import { commands, events, type ReminderDto } from "../bindings";
 import { call, errorMessage, isTauri } from "../ipc/client";
 import { focus } from "./focus.svelte";
-import { shell } from "./shell.svelte";
 
 export interface ActiveReminder {
   reminder: ReminderDto;
@@ -72,7 +71,7 @@ export class RemindersStore {
     if (reminder.item_type === "event") {
       focus.open({ type: "event", id: reminder.item_id });
     } else if (reminder.item_type === "task") {
-      shell.navigate("tasks");
+      focus.open({ type: "task", id: reminder.item_id });
     }
     await this.dismiss(reminder);
   }

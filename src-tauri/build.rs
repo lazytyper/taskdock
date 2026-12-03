@@ -32,6 +32,7 @@ fn main() {
             "archive_task",
             "delete_task",
             "duplicate_task",
+            "schedule_task_dates",
             "set_task_pinned",
             "reorder_task",
             "add_subtask",

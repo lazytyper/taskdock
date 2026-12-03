@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TaskDetail } from "../lib/utils/taskTypes";
 import {
+  absoluteReminderOf,
   dueTimeOf,
   emptyTaskInput,
   inputFromDetail,
   presetOfRecurrence,
   recurrenceFromPreset,
   reminderOffsetsOf,
+  weekdayCodeOfDate,
 } from "../lib/utils/taskInput";
 
 function detail(overrides: Partial<TaskDetail> = {}): TaskDetail {
@@ -58,6 +60,8 @@ describe("inputFromDetail", () => {
       scheduled_date: "2026-12-02",
       due_time: "14:30",
       pinned: true,
+      reminder_date: null,
+      reminder_time: null,
       recurrence: null,
     });
   });
@@ -68,9 +72,21 @@ describe("inputFromDetail", () => {
     expect(input.priority).toBeNull();
     expect(input.due_time).toBeNull();
   });
+
+  it("übernimmt absolute Erinnerungen", () => {
+    const trigger = new Date(2026, 11, 10, 18, 30).toISOString();
+    const input = inputFromDetail(
+      detail({
+        reminders: [{ id: "r", trigger_at: trigger, offset_minutes: null, status: "pending" }],
+      }),
+    );
+    expect(input.reminder_date).toBe("2026-12-10");
+    expect(input.reminder_time).toBe("18:30");
+    expect(input.reminder_offsets).toEqual([]);
+  });
 });
 
-describe("dueTimeOf / reminderOffsetsOf", () => {
+describe("dueTimeOf / reminderOffsetsOf / absoluteReminderOf", () => {
   it("liefert nur bei Aufgaben mit Uhrzeit eine Zeit", () => {
     expect(dueTimeOf({ due_at: null, due_is_all_day: true })).toBeNull();
     expect(dueTimeOf({ due_at: new Date(2026, 11, 2, 7, 5).toISOString(), due_is_all_day: false })).toBe("07:05");
@@ -84,6 +100,20 @@ describe("dueTimeOf / reminderOffsetsOf", () => {
       { id: "d", trigger_at: "x", offset_minutes: 0, status: "pending" },
     ];
     expect(reminderOffsetsOf({ reminders })).toEqual([15, 0]);
+  });
+
+  it("erkennt absolute Erinnerungen", () => {
+    const trigger = new Date(2026, 11, 10, 9, 0).toISOString();
+    expect(
+      absoluteReminderOf({
+        reminders: [{ id: "a", trigger_at: trigger, offset_minutes: null, status: "pending" }],
+      }),
+    ).toEqual({ date: "2026-12-10", time: "09:00" });
+    expect(
+      absoluteReminderOf({
+        reminders: [{ id: "a", trigger_at: trigger, offset_minutes: -15, status: "pending" }],
+      }),
+    ).toBeNull();
   });
 });
 
@@ -99,6 +129,13 @@ describe("Wiederholungs-Voreinstellungen", () => {
     const custom = { ...weekly!, spec: { ...weekly!.spec, interval: 3 } };
     expect(presetOfRecurrence(custom, "2026-12-02")).toBeNull();
   });
+
+  it("erlaubt explizite Wochentage (jeden Montag)", () => {
+    const monday = recurrenceFromPreset("weekly", "2026-12-02", ["MO"]);
+    expect(monday?.spec.by_weekday).toEqual(["MO"]);
+    expect(presetOfRecurrence(monday, "2026-12-02")).toBe("weekly");
+    expect(weekdayCodeOfDate("2026-12-07")).toBe("MO");
+  });
 });
 
 describe("emptyTaskInput", () => {
@@ -107,5 +144,6 @@ describe("emptyTaskInput", () => {
     expect(input.title).toBe("Neu");
     expect(input.timezone).toBeTruthy();
     expect(input.tags).toEqual([]);
+    expect(input.reminder_date).toBeNull();
   });
 });

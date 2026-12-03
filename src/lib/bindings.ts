@@ -38,6 +38,8 @@ export const commands = {
 	archiveTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("archive_task", { id }, options)),
 	deleteTask: (id: string, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("delete_task", { id }, options)),
 	duplicateTask: (id: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("duplicate_task", { id }, options)),
+	/**  Zusätzliche offene Instanzen für manuell gewählte Termine (ohne gemeinsame Serie). */
+	scheduleTaskDates: (id: string, dates: string[], options?: InvokeOptions) => typedError<TaskDetail_Serialize[], IpcError_Serialize>(__TAURI_INVOKE("schedule_task_dates", { id, dates }, options)),
 	setTaskPinned: (id: string, pinned: boolean, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("set_task_pinned", { id, pinned }, options)),
 	reorderTask: (id: string, prevId: string | null, nextId: string | null, options?: InvokeOptions) => typedError<null, IpcError_Serialize>(__TAURI_INVOKE("reorder_task", { id, prevId, nextId }, options)),
 	addSubtask: (taskId: string, title: string, options?: InvokeOptions) => typedError<TaskDetail_Serialize, IpcError_Serialize>(__TAURI_INVOKE("add_subtask", { taskId, title }, options)),
@@ -1422,8 +1424,18 @@ export type UpsertTaskInput_Deserialize = {
 	due_time?: string | null,
 	estimated_minutes?: number | null,
 	pinned: boolean,
-	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	/**
+	 *  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00).
+	 *  Hat Vorrang vor `reminder_date`, sofern nicht leer.
+	 */
 	reminder_offsets: number[],
+	/**
+	 *  Festes Erinnerungsdatum `YYYY-MM-DD` (unabhängig vom Fälligkeitsdatum).
+	 *  Speichert eine Erinnerung mit `offset_minutes = None`.
+	 */
+	reminder_date?: string | null,
+	/**  Lokale Uhrzeit `HH:MM` zu `reminder_date` (Standard: 09:00). */
+	reminder_time?: string | null,
 	recurrence?: RecurrenceInput_Deserialize | null,
 	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
 	timezone?: string | null,
@@ -1448,8 +1460,18 @@ export type UpsertTaskInput_Serialize = {
 	due_time: string | null,
 	estimated_minutes: number | null,
 	pinned: boolean,
-	/**  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00). */
+	/**
+	 *  Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00).
+	 *  Hat Vorrang vor `reminder_date`, sofern nicht leer.
+	 */
 	reminder_offsets: number[],
+	/**
+	 *  Festes Erinnerungsdatum `YYYY-MM-DD` (unabhängig vom Fälligkeitsdatum).
+	 *  Speichert eine Erinnerung mit `offset_minutes = None`.
+	 */
+	reminder_date: string | null,
+	/**  Lokale Uhrzeit `HH:MM` zu `reminder_date` (Standard: 09:00). */
+	reminder_time: string | null,
 	recurrence: RecurrenceInput_Serialize | null,
 	/**  IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`). */
 	timezone: string | null,
