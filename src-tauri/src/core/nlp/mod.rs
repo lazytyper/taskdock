@@ -57,6 +57,8 @@ pub struct ParsedCapturePreview {
     pub item_type: ItemType,
     pub explicit_type: bool,
     pub title: String,
+    /// Optionaler Aufgaben-Notiztext aus `Titel // Notiz`.
+    pub task_note: Option<String>,
     pub tags: Vec<String>,
     pub category: Option<String>,
     /// 1 = niedrig, 2 = mittel, 3 = hoch
@@ -72,6 +74,19 @@ pub struct ParsedCapturePreview {
     /// Erkannte Bookmark-URL (Typ Link)
     pub url: Option<String>,
     pub tokens: Vec<ParsedToken>,
+}
+
+fn split_task_note(title: &str) -> (String, Option<String>) {
+    let Some((head, note)) = title.split_once(" // ") else {
+        return (title.trim().to_string(), None);
+    };
+    let head = head.trim();
+    let note = note.trim();
+    if head.is_empty() {
+        return (title.trim().to_string(), None);
+    }
+    let note = (!note.is_empty()).then(|| note.to_string());
+    (head.to_string(), note)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -437,6 +452,7 @@ pub fn parse_with(
         item_type: effective_mode.unwrap_or(inferred),
         explicit_type: effective_mode.is_some(),
         title,
+        task_note: None,
         tags: Vec::new(),
         category: None,
         priority: None,
@@ -448,6 +464,11 @@ pub fn parse_with(
         url: None,
         tokens: Vec::with_capacity(spans.len()),
     };
+    if preview.item_type == ItemType::Task {
+        let (task_title, note) = split_task_note(&preview.title);
+        preview.title = task_title;
+        preview.task_note = note;
+    }
 
     let mut date: Option<NaiveDate> = None;
     let mut roll_weekday = false;
@@ -670,6 +691,14 @@ mod tests {
         assert_eq!(r.category.as_deref(), Some("finanzen"));
         assert_eq!(r.tags, vec!["steuer"]);
         assert_eq!(r.reminder_minutes_before, Some(30));
+    }
+
+    #[test]
+    fn task_note_separator_creates_note_payload() {
+        let r = p("Aufgabe: Budget prüfen // Zahlen aus Q4 gegenprüfen");
+        assert_eq!(r.item_type, ItemType::Task);
+        assert_eq!(r.title, "Budget prüfen");
+        assert_eq!(r.task_note.as_deref(), Some("Zahlen aus Q4 gegenprüfen"));
     }
 
     #[test]

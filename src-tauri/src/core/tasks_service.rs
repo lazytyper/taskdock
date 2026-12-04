@@ -1642,6 +1642,15 @@ mod tests {
         assert_eq!(task.priority, 3);
         assert_eq!(task.tags[0].name, "projekt");
 
+        let with_note = core
+            .submit_quick_input(&commit(
+                "Aufgabe: Release planen // Ablauf und Checkliste sammeln",
+            ))
+            .unwrap();
+        let task = core.get_task(&with_note.id).unwrap();
+        assert_eq!(task.title, "Release planen");
+        assert_eq!(task.description_md, "Ablauf und Checkliste sammeln");
+
         let t = core
             .submit_quick_input(&commit("Jeden Montag 8 Uhr Wochenplanung"))
             .unwrap();
@@ -1758,5 +1767,11 @@ mod tests {
         assert!(task.scheduled_date.is_none() && task.recurrence.is_none());
         assert!(task.category.is_none() && task.tags.is_empty());
         assert_eq!(task.description_md, "Notizen");
+
+        let mut c = commit("Bericht fertig // Finale Notiz");
+        c.target_id = Some(created.id.clone());
+        core.submit_quick_input(&c).unwrap();
+        let task = core.get_task(&created.id).unwrap();
+        assert_eq!(task.description_md, "Finale Notiz");
     }
 }

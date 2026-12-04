@@ -44,7 +44,10 @@ pub fn task_input_from_preview(
     });
     Ok(UpsertTaskInput {
         title: preview.title.clone(),
-        description_md: existing.map(|d| d.description_md.clone()),
+        description_md: preview
+            .task_note
+            .clone()
+            .or_else(|| existing.map(|d| d.description_md.clone())),
         priority: preview.priority,
         category_name: preview.category.clone(),
         tags: preview.tags.clone(),
