@@ -8,7 +8,9 @@ use super::models::{ItemType, NoteLinkRef, TaskStatus};
 use super::task_models::{
     CompleteTaskResult, RecurrenceInput, TaskDetail, UndoOutcome, UndoState, UpsertTaskInput,
 };
-use super::task_recurrence::{self as rec, AnchorMode, RecurrenceSpec, DEFAULT_TIMEZONE};
+use super::task_recurrence::{
+    self as rec, AnchorMode, RecurrenceFrequency, RecurrenceSpec, DEFAULT_TIMEZONE,
+};
 use super::task_undo::{self, Recorder};
 use super::AppCore;
 use crate::db::tasks_repo::{self as repo, RuleRow, TaskRow};
@@ -315,21 +317,44 @@ fn spawn_next_instance(
         .filter(|_| !done.due_is_all_day)
         .map(|at| rec::parse_utc("due_at", at).map(|t| rec::utc_to_local(tz, t)))
         .transpose()?;
-    let base_day = match AnchorMode::parse(&rule.anchor_mode).unwrap_or_default() {
-        AnchorMode::Completion => today,
-        AnchorMode::Schedule => done
-            .scheduled_date
-            .as_deref()
-            .map(|d| rec::parse_day("scheduled_date", d))
-            .transpose()?
-            .or_else(|| due_local.map(|d| d.date()))
-            .unwrap_or(today),
+    let now_local = rec::utc_to_local(tz, now);
+
+    // Stündliche Serien springen in Wandzeit um INTERVAL Stunden; sonst kalendertagsbasiert.
+    let (next_day, next_time, end_probe) = if spec.frequency == RecurrenceFrequency::Hourly {
+        let base = match AnchorMode::parse(&rule.anchor_mode).unwrap_or_default() {
+            AnchorMode::Completion => now_local,
+            AnchorMode::Schedule => due_local.unwrap_or_else(|| {
+                done.scheduled_date
+                    .as_deref()
+                    .and_then(|d| rec::parse_day("scheduled_date", d).ok())
+                    .map(|day| day.and_time(now_local.time()))
+                    .unwrap_or(now_local)
+            }),
+        };
+        let Some(next_local) = rec::next_occurrence_datetime(&spec, base, now_local) else {
+            return Ok(None);
+        };
+        let probe = rec::local_to_utc(tz, next_local);
+        (next_local.date(), Some(next_local.time()), probe)
+    } else {
+        let base_day = match AnchorMode::parse(&rule.anchor_mode).unwrap_or_default() {
+            AnchorMode::Completion => today,
+            AnchorMode::Schedule => done
+                .scheduled_date
+                .as_deref()
+                .map(|d| rec::parse_day("scheduled_date", d))
+                .transpose()?
+                .or_else(|| due_local.map(|d| d.date()))
+                .unwrap_or(today),
+        };
+        let Some(next_day) = rec::next_occurrence(&spec, base_day, today) else {
+            return Ok(None);
+        };
+        let next_time = due_local.map(|d| d.time());
+        let end_probe =
+            rec::local_to_utc(tz, next_day.and_time(next_time.unwrap_or(NaiveTime::MIN)));
+        (next_day, next_time, end_probe)
     };
-    let Some(next_day) = rec::next_occurrence(&spec, base_day, today) else {
-        return Ok(None);
-    };
-    let next_time = due_local.map(|d| d.time());
-    let end_probe = rec::local_to_utc(tz, next_day.and_time(next_time.unwrap_or(NaiveTime::MIN)));
     if let Some(ends) = &rule.ends_at {
         if end_probe > rec::parse_utc("ends_at", ends)? {
             return Ok(None);
@@ -1413,6 +1438,63 @@ mod tests {
             .unwrap()
             .next_task
             .is_none());
+    }
+
+    #[test]
+    fn completing_hourly_task_rolls_forward_by_hour() {
+        let (_dir, core) = core();
+        let task = core
+            .create_task_at(
+                &UpsertTaskInput {
+                    scheduled_date: Some("2026-12-01".into()),
+                    due_time: Some("10:00".into()),
+                    recurrence: Some(recurrence_input(RecurrenceSpec::simple(
+                        RecurrenceFrequency::Hourly,
+                    ))),
+                    ..input("Stündlich")
+                },
+                at(1, 9, 0),
+            )
+            .unwrap();
+        assert_eq!(
+            task.recurrence.as_ref().unwrap().spec.frequency,
+            RecurrenceFrequency::Hourly
+        );
+        assert_eq!(task.recurrence.as_ref().unwrap().rrule_text, "FREQ=HOURLY;INTERVAL=1");
+
+        // `at` ist UTC: 09:05Z = 10:05 Berlin, knapp nach der Fälligkeit 10:00.
+        let result = core.complete_task_at(&task.id, at(1, 9, 5)).unwrap();
+        let next = result.next_task.expect("nächste stündliche Instanz");
+        assert_eq!(next.scheduled_date.as_deref(), Some("2026-12-01"));
+        // 10:00 Europe/Berlin → 09:00Z; +1h → 10:00Z
+        assert_eq!(next.due_at.as_deref(), Some("2026-12-01T10:00:00.000Z"));
+        assert!(!next.due_is_all_day);
+
+        let every_2 = core
+            .create_task_at(
+                &UpsertTaskInput {
+                    scheduled_date: Some("2026-12-01".into()),
+                    due_time: Some("23:00".into()),
+                    recurrence: Some(recurrence_input(RecurrenceSpec {
+                        frequency: RecurrenceFrequency::Hourly,
+                        interval: 2,
+                        by_weekday: vec![],
+                        by_monthday: None,
+                    })),
+                    ..input("Alle 2 Stunden")
+                },
+                at(1, 9, 0),
+            )
+            .unwrap();
+        // 22:10Z = 23:10 Berlin, knapp nach 23:00.
+        let crossed = core
+            .complete_task_at(&every_2.id, at(1, 22, 10))
+            .unwrap()
+            .next_task
+            .unwrap();
+        assert_eq!(crossed.scheduled_date.as_deref(), Some("2026-12-02"));
+        // 23:00 Berlin = 22:00Z; +2h → 00:00Z am 2.
+        assert_eq!(crossed.due_at.as_deref(), Some("2026-12-02T00:00:00.000Z"));
     }
 
     #[test]

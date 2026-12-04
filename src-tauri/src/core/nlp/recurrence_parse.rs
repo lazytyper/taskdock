@@ -37,6 +37,7 @@ pub(super) fn every_n_units(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value>
         return None;
     }
     let frequency = match c.name("unit")?.as_str().to_lowercase().as_str() {
+        "stunden" | "stunde" | "std" | "hours" | "hour" | "h" => RecurrenceFrequency::Hourly,
         "tage" | "tagen" | "days" => RecurrenceFrequency::Daily,
         "wochen" | "weeks" => RecurrenceFrequency::Weekly,
         "monate" | "monaten" | "months" => RecurrenceFrequency::Monthly,
@@ -56,6 +57,9 @@ pub(super) fn keyword(c: &Captures<'_>, _: NaiveDateTime) -> Option<Value> {
         .collect::<Vec<_>>()
         .join(" ");
     let recurrence = match word.as_str() {
+        "stündlich" | "hourly" | "jede stunde" | "every hour" => {
+            spec(RecurrenceFrequency::Hourly, 1)
+        }
         "täglich" | "daily" | "jeden tag" | "every day" => spec(RecurrenceFrequency::Daily, 1),
         "werktags" | "weekdays" | "jeden werktag" | "every weekday" => RecurrenceSpec {
             by_weekday: ["MO", "TU", "WE", "TH", "FR"].map(String::from).to_vec(),

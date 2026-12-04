@@ -51,6 +51,7 @@
   );
   const freqOptions: { value: RecurrenceFreq; label: () => string }[] = [
     { value: "none", label: m.cal_repeat_none },
+    { value: "hourly", label: m.cal_repeat_hourly },
     { value: "daily", label: m.cal_repeat_daily },
     { value: "weekly", label: m.cal_repeat_weekly },
     { value: "monthly", label: m.cal_repeat_monthly },
@@ -60,6 +61,7 @@
     {
       none: "",
       custom: "",
+      hourly: m.cal_repeat_unit_hourly(),
       daily: m.cal_repeat_unit_daily(),
       weekly: m.cal_repeat_unit_weekly(),
       monthly: m.cal_repeat_unit_monthly(),

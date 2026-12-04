@@ -18,6 +18,7 @@ const MAX_SEARCH_ITERATIONS: u32 = 2000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum RecurrenceFrequency {
+    Hourly,
     Daily,
     Weekly,
     Monthly,
@@ -27,6 +28,7 @@ pub enum RecurrenceFrequency {
 impl RecurrenceFrequency {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Hourly => "hourly",
             Self::Daily => "daily",
             Self::Weekly => "weekly",
             Self::Monthly => "monthly",
@@ -36,6 +38,7 @@ impl RecurrenceFrequency {
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
+            "hourly" => Some(Self::Hourly),
             "daily" => Some(Self::Daily),
             "weekly" => Some(Self::Weekly),
             "monthly" => Some(Self::Monthly),
@@ -46,6 +49,7 @@ impl RecurrenceFrequency {
 
     fn rrule_name(self) -> &'static str {
         match self {
+            Self::Hourly => "HOURLY",
             Self::Daily => "DAILY",
             Self::Weekly => "WEEKLY",
             Self::Monthly => "MONTHLY",
@@ -275,10 +279,18 @@ pub fn first_on_or_after(spec: &RecurrenceSpec, from: NaiveDate) -> NaiveDate {
     }
 }
 
-/// Nächster Termin strikt nach `anchor`.
+/// Nächster Termin strikt nach `anchor` (kalendertagsbasiert; stündlich → nächster Tag
+/// nur als Fallback, wenn keine Uhrzeit vorliegt).
 pub fn next_after(spec: &RecurrenceSpec, anchor: NaiveDate) -> Option<NaiveDate> {
     let interval = spec.interval.max(1);
     match spec.frequency {
+        RecurrenceFrequency::Hourly => {
+            // Ohne Uhrzeit: mindestens ein Kalendertag weiter, damit All-Day-Serien
+            // nicht auf demselben Tag kleben bleiben.
+            let hours = u64::from(interval);
+            let days = (hours.saturating_add(23)) / 24;
+            anchor.checked_add_days(Days::new(days.max(1)))
+        }
         RecurrenceFrequency::Daily => anchor.checked_add_days(Days::new(u64::from(interval))),
         RecurrenceFrequency::Weekly => {
             let set = spec.weekday_set();
@@ -312,6 +324,24 @@ pub fn next_after(spec: &RecurrenceSpec, anchor: NaiveDate) -> Option<NaiveDate>
     }
 }
 
+/// Nächster Zeitpunkt strikt nach `anchor` (Wandzeit). Für stündliche Regeln die
+/// kanonische Fortschaltung; sonst Tagessprung bei gleicher Uhrzeit.
+pub fn next_after_datetime(
+    spec: &RecurrenceSpec,
+    anchor: NaiveDateTime,
+) -> Option<NaiveDateTime> {
+    let interval = spec.interval.max(1);
+    match spec.frequency {
+        RecurrenceFrequency::Hourly => {
+            Some(anchor + chrono::Duration::hours(i64::from(interval)))
+        }
+        _ => {
+            let next_day = next_after(spec, anchor.date())?;
+            Some(next_day.and_time(anchor.time()))
+        }
+    }
+}
+
 /// Nächster Termin nach `base`, der zusätzlich nach `not_before` liegt (damit
 /// überfällige Serien nicht in der Vergangenheit weiterlaufen).
 pub fn next_occurrence(
@@ -325,6 +355,22 @@ pub fn next_occurrence(
             return Some(current);
         }
         current = next_after(spec, current)?;
+    }
+    None
+}
+
+/// Wie [`next_occurrence`], aber mit Wandzeit (für stündliche Rollover).
+pub fn next_occurrence_datetime(
+    spec: &RecurrenceSpec,
+    base: NaiveDateTime,
+    not_before: NaiveDateTime,
+) -> Option<NaiveDateTime> {
+    let mut current = next_after_datetime(spec, base)?;
+    for _ in 0..MAX_SEARCH_ITERATIONS {
+        if current > not_before {
+            return Some(current);
+        }
+        current = next_after_datetime(spec, current)?;
     }
     None
 }
@@ -370,6 +416,41 @@ mod tests {
         assert_eq!(next_after(&daily, d(2026, 12, 31)), Some(d(2027, 1, 1)));
         let weekly = RecurrenceSpec::simple(RecurrenceFrequency::Weekly);
         assert_eq!(next_after(&weekly, d(2026, 12, 1)), Some(d(2026, 12, 8)));
+    }
+
+    #[test]
+    fn hourly_advances_by_interval_hours() {
+        let hourly = RecurrenceSpec::simple(RecurrenceFrequency::Hourly);
+        let base = d(2026, 12, 1).and_hms_opt(9, 15, 0).unwrap();
+        assert_eq!(
+            next_after_datetime(&hourly, base),
+            Some(d(2026, 12, 1).and_hms_opt(10, 15, 0).unwrap())
+        );
+        let every_3 = RecurrenceSpec {
+            frequency: RecurrenceFrequency::Hourly,
+            interval: 3,
+            by_weekday: vec![],
+            by_monthday: None,
+        };
+        assert_eq!(
+            next_after_datetime(&every_3, base),
+            Some(d(2026, 12, 1).and_hms_opt(12, 15, 0).unwrap())
+        );
+        // Über Mitternacht.
+        let late = d(2026, 12, 1).and_hms_opt(23, 0, 0).unwrap();
+        assert_eq!(
+            next_after_datetime(&hourly, late),
+            Some(d(2026, 12, 2).and_hms_opt(0, 0, 0).unwrap())
+        );
+        assert_eq!(hourly.rrule_text(), "FREQ=HOURLY;INTERVAL=1");
+        assert_eq!(
+            next_occurrence_datetime(
+                &hourly,
+                d(2026, 12, 1).and_hms_opt(8, 0, 0).unwrap(),
+                d(2026, 12, 1).and_hms_opt(10, 30, 0).unwrap(),
+            ),
+            Some(d(2026, 12, 1).and_hms_opt(11, 0, 0).unwrap())
+        );
     }
 
     #[test]

@@ -17,11 +17,15 @@
     inputFromDetail,
     presetOfRecurrence,
     RECURRENCE_PRESETS,
+    RECURRENCE_UNITS,
+    recurrenceFromManual,
     recurrenceFromPreset,
     reminderOffsetsOf,
     TASK_WEEKDAY_CODES,
     type RecurrencePreset,
+    type RecurrenceUnit,
     type TaskWeekdayCode,
+    unitOfRecurrence,
     weekdayCodeOfDate,
   } from "../../utils/taskInput";
   import type { RecurrenceInput, SubtaskDto, TaskDetail } from "../../utils/taskTypes";
@@ -45,9 +49,10 @@
   let reminder = $state("15");
   let reminderDate = $state("");
   let reminderTime = $state("09:00");
-  let recurrence = $state<RecurrencePreset | "custom">("none");
+  let recurrence = $state<RecurrencePreset>("none");
   let weekdays = $state<TaskWeekdayCode[]>([]);
-  let customRule: RecurrenceInput | null = null;
+  let manualUnit = $state<RecurrenceUnit>("daily");
+  let manualInterval = $state(1);
   let newSubtask = $state("");
   let extraDate = $state("");
   let extraDates = $state<string[]>([]);
@@ -96,12 +101,16 @@
         reminderDate = "";
         reminderTime = "09:00";
       }
-      customRule = input.recurrence ?? null;
-      recurrence = presetOfRecurrence(input.recurrence ?? null, loaded.scheduled_date) ?? "custom";
+      recurrence = presetOfRecurrence(input.recurrence ?? null, loaded.scheduled_date) ?? "manual";
+      manualUnit = unitOfRecurrence(input.recurrence ?? null);
+      manualInterval = Math.max(1, input.recurrence?.spec.interval ?? 1);
       weekdays = ((input.recurrence?.spec.by_weekday ?? []) as TaskWeekdayCode[]).filter((c) =>
         (TASK_WEEKDAY_CODES as readonly string[]).includes(c),
       );
-      if ((recurrence === "weekly" || recurrence === "biweekly") && weekdays.length === 0) {
+      if (
+        (recurrence === "weekly" || recurrence === "biweekly" || (recurrence === "manual" && manualUnit === "weekly")) &&
+        weekdays.length === 0
+      ) {
         weekdays = [weekdayCodeOfDate(loaded.scheduled_date)];
       }
       queueMicrotask(() => {
@@ -125,7 +134,12 @@
     return [...values].sort((a, b) => a - b);
   });
 
-  const showWeekdayChips = $derived(recurrence === "weekly" || recurrence === "biweekly");
+  const showManualFields = $derived(recurrence === "manual");
+  const showWeekdayChips = $derived(
+    recurrence === "weekly" ||
+      recurrence === "biweekly" ||
+      (recurrence === "manual" && manualUnit === "weekly"),
+  );
 
   function reminderLabel(minutes: number): string {
     if (minutes === 0) return m.tasks_reminder_at_time();
@@ -138,6 +152,8 @@
     switch (preset) {
       case "none":
         return m.tasks_recurrence_none();
+      case "hourly":
+        return m.tasks_recurrence_hourly();
       case "daily":
         return m.tasks_recurrence_daily();
       case "weekdays":
@@ -150,16 +166,57 @@
         return m.tasks_recurrence_monthly();
       case "yearly":
         return m.tasks_recurrence_yearly();
+      case "manual":
+        return m.tasks_recurrence_manual();
+    }
+  }
+
+  function unitLabel(unit: RecurrenceUnit): string {
+    switch (unit) {
+      case "hourly":
+        return m.tasks_recurrence_unit_hourly();
+      case "daily":
+        return m.tasks_recurrence_unit_daily();
+      case "weekly":
+        return m.tasks_recurrence_unit_weekly();
+      case "monthly":
+        return m.tasks_recurrence_unit_monthly();
+      case "yearly":
+        return m.tasks_recurrence_unit_yearly();
     }
   }
 
   function onRecurrenceChange(next: string) {
-    const value = next as RecurrencePreset | "custom";
+    const value = next as RecurrencePreset;
     recurrence = value;
+    if (value === "manual") {
+      if (weekdays.length === 0 && manualUnit === "weekly") {
+        weekdays = [weekdayCodeOfDate(date || null)];
+      }
+      return;
+    }
     if (value === "weekly" || value === "biweekly") {
       if (weekdays.length === 0) weekdays = [weekdayCodeOfDate(date || null)];
-    } else if (value !== "custom") {
+    } else {
       weekdays = [];
+    }
+    if (value === "hourly") {
+      // Stündliche Serien brauchen eine Uhrzeit als Anker.
+      if (time === "" && date !== "") {
+        const now = new Date();
+        time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      }
+    }
+  }
+
+  function onManualUnitChange(next: string) {
+    manualUnit = next as RecurrenceUnit;
+    if (manualUnit === "weekly" && weekdays.length === 0) {
+      weekdays = [weekdayCodeOfDate(date || null)];
+    }
+    if (manualUnit === "hourly" && time === "" && date !== "") {
+      const now = new Date();
+      time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     }
   }
 
@@ -202,7 +259,9 @@
   }
 
   function buildRecurrence(): RecurrenceInput | null {
-    if (recurrence === "custom") return customRule;
+    if (recurrence === "manual") {
+      return recurrenceFromManual(manualUnit, manualInterval, date === "" ? null : date, weekdays);
+    }
     return recurrenceFromPreset(recurrence, date === "" ? null : date, weekdays);
   }
 
@@ -375,12 +434,33 @@
           class={fieldClass}
         >
           {#each RECURRENCE_PRESETS as preset (preset)}<option value={preset}>{recurrenceLabel(preset)}</option>{/each}
-          {#if recurrence === "custom"}
-            <option value="custom">{m.tasks_editor_recurrence_custom({ rule: detail.recurrence?.rrule_text ?? "" })}</option>
-          {/if}
         </select>
       </label>
     </div>
+
+    {#if showManualFields}
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <span>{m.tasks_recurrence_every()}</span>
+        <input
+          type="number"
+          min="1"
+          max="999"
+          class="{fieldClass} w-16"
+          aria-label={m.tasks_recurrence_interval_label()}
+          bind:value={manualInterval}
+        />
+        <select
+          class="{fieldClass} w-auto"
+          aria-label={m.tasks_recurrence_unit_label()}
+          value={manualUnit}
+          onchange={(e) => onManualUnitChange(e.currentTarget.value)}
+        >
+          {#each RECURRENCE_UNITS as unit (unit)}
+            <option value={unit}>{unitLabel(unit)}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
 
     {#if showWeekdayChips}
       <div class="flex flex-wrap gap-1" role="group" aria-label={m.tasks_recurrence_weekdays_label()}>

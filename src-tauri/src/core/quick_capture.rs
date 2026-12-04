@@ -110,6 +110,8 @@ const WEEKDAY_NAMES: [(&str, &str); 7] = [
 fn recurrence_phrase(spec: &RecurrenceSpec) -> String {
     let n = spec.interval;
     match spec.frequency {
+        RecurrenceFrequency::Hourly if n == 1 => "stündlich".to_string(),
+        RecurrenceFrequency::Hourly => format!("alle {n} Stunden"),
         RecurrenceFrequency::Daily if n == 1 => "täglich".to_string(),
         RecurrenceFrequency::Daily => format!("alle {n} Tage"),
         RecurrenceFrequency::Weekly => {

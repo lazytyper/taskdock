@@ -849,7 +849,7 @@ export type RecurrenceDto_Serialize = {
 	occurrence_count: number,
 };
 
-export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+export type RecurrenceFrequency = "hourly" | "daily" | "weekly" | "monthly" | "yearly";
 
 /**  Wiederholungsregel einer Aufgabe in Eingaben. */
 export type RecurrenceInput = RecurrenceInput_Serialize | RecurrenceInput_Deserialize;
