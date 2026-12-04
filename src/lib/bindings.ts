@@ -742,6 +742,8 @@ export type ParsedCapturePreview_Deserialize = {
 	item_type: ItemType,
 	explicit_type: boolean,
 	title: string,
+	/**  Optionaler Aufgaben-Notiztext aus `Titel // Notiz`. */
+	task_note?: string | null,
 	tags: string[],
 	category?: string | null,
 	/**  1 = niedrig, 2 = mittel, 3 = hoch */
@@ -763,6 +765,8 @@ export type ParsedCapturePreview_Serialize = {
 	item_type: ItemType,
 	explicit_type: boolean,
 	title: string,
+	/**  Optionaler Aufgaben-Notiztext aus `Titel // Notiz`. */
+	task_note: string | null,
 	tags: string[],
 	category: string | null,
 	/**  1 = niedrig, 2 = mittel, 3 = hoch */
