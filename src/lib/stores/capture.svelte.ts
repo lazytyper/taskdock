@@ -1,4 +1,4 @@
-import { commands } from "../bindings";
+import { commands, type ItemType } from "../bindings";
 import { m } from "../i18n/index.svelte";
 import { call, errorMessage } from "../ipc/client";
 import { browserTimeZone } from "../utils/taskInput";
@@ -16,11 +16,17 @@ export class CaptureStore {
   prefill = $state<{ seq: number; text: string } | null>(null);
   editing = $state<CaptureEdit | null>(null);
   error = $state<string | null>(null);
+  /** Manuelle / nav-gesteuerte Typwahl; `null` = Parser-Heuristik. */
+  typeOverride = $state<ItemType | null>(null);
 
   #seq = 0;
 
   focus(): void {
     this.focusRequest += 1;
+  }
+
+  setTypeOverride(type: ItemType | null): void {
+    this.typeOverride = type;
   }
 
   /** Neue Eingabe starten (Strg+N): leere Zeile, ggf. laufende Bearbeitung verwerfen. */

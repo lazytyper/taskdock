@@ -25,13 +25,13 @@
   let preview = $state<ParsedCapturePreview | null>(null);
   let parseError = $state<string | null>(null);
   let submitting = $state(false);
-  /** Manuelle Typwahl; `null` = Parser-Heuristik / Präfix. */
-  let typeOverride = $state<ItemType | null>(null);
   let input: HTMLInputElement | undefined = $state();
   const backendAvailable = isTauri();
   let seq = 0;
 
   const editing = $derived(captureStore.editing);
+  /** Manuelle / nav-gesteuerte Typwahl; `null` = Parser-Heuristik / Präfix. */
+  const typeOverride = $derived(captureStore.typeOverride);
   const typeChoices: { id: ItemType; label: () => string }[] = [
     { id: "task", label: () => m.capture_type_task() },
     { id: "event", label: () => m.capture_type_event() },
@@ -81,7 +81,6 @@
     lastPrefill = prefill.seq;
     raw = prefill.text;
     dismissed = [];
-    typeOverride = null;
     queueMicrotask(() => {
       input?.focus();
       input?.setSelectionRange(raw.length, raw.length);
@@ -101,13 +100,12 @@
     raw = "";
     dismissed = [];
     preview = null;
-    typeOverride = null;
     captureStore.cancelEdit();
   }
 
   function setType(type: ItemType) {
     if (editing) return;
-    typeOverride = type;
+    captureStore.setTypeOverride(type);
     // Präfix entfernen, damit UI-Schalter und Text nicht widersprechen.
     const stripped = raw.replace(
       /^\s*(?:t|todo|task|aufgabe|e|termin|event|cal|n|notiz|note|l|link|url|verweis):\s*/i,
