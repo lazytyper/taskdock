@@ -178,14 +178,18 @@
 
   function recurrenceText(frequency: string): string {
     switch (frequency) {
+      case "hourly":
+        return m.tasks_recurrence_hourly();
       case "daily":
         return m.tasks_recurrence_daily();
       case "weekly":
         return m.tasks_recurrence_weekly();
       case "monthly":
         return m.tasks_recurrence_monthly();
-      default:
+      case "yearly":
         return m.tasks_recurrence_yearly();
+      default:
+        return frequency;
     }
   }
 

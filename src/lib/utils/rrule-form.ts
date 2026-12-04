@@ -3,7 +3,7 @@
 export const WEEKDAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 export type WeekdayCode = (typeof WEEKDAY_CODES)[number];
 
-export type RecurrenceFreq = "none" | "daily" | "weekly" | "monthly" | "yearly" | "custom";
+export type RecurrenceFreq = "none" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "custom";
 export type RecurrenceEnd = "never" | "count" | "until";
 
 export interface RecurrenceDraft {
@@ -23,6 +23,7 @@ export function emptyRecurrence(): RecurrenceDraft {
 }
 
 const FREQ_BY_NAME: Record<string, RecurrenceFreq> = {
+  HOURLY: "hourly",
   DAILY: "daily",
   WEEKLY: "weekly",
   MONTHLY: "monthly",

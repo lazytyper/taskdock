@@ -84,8 +84,22 @@ export function inputFromDetail(task: TaskDetail): UpsertTaskInput {
   };
 }
 
-export const RECURRENCE_PRESETS = ["none", "daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"] as const;
+export const RECURRENCE_PRESETS = [
+  "none",
+  "hourly",
+  "daily",
+  "weekdays",
+  "weekly",
+  "biweekly",
+  "monthly",
+  "yearly",
+  "manual",
+] as const;
 export type RecurrencePreset = (typeof RECURRENCE_PRESETS)[number];
+
+/** Einheiten für die manuelle Intervall-Eingabe (entspricht `RecurrenceFrequency`). */
+export const RECURRENCE_UNITS = ["hourly", "daily", "weekly", "monthly", "yearly"] as const;
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
 
 /** RFC-Wochentage ab Montag (wie Event-Editor). */
 export const TASK_WEEKDAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
@@ -96,33 +110,54 @@ export function weekdayCodeOfDate(date: string | null, now = new Date()): TaskWe
   return TASK_WEEKDAY_CODES[(day.getDay() + 6) % 7] ?? "MO";
 }
 
+export function recurrenceFromManual(
+  unit: RecurrenceUnit,
+  interval: number,
+  date: string | null,
+  weekdays: TaskWeekdayCode[] = [],
+): RecurrenceInput {
+  const safeInterval = Number.isFinite(interval) && interval >= 1 ? Math.floor(interval) : 1;
+  const weekday = weekdays[0] ?? weekdayCodeOfDate(date);
+  const weeklyDays = weekdays.length > 0 ? [...weekdays] : [weekday];
+  const spec: RecurrenceSpec =
+    unit === "weekly"
+      ? { frequency: "weekly", interval: safeInterval, by_weekday: weeklyDays, by_monthday: null }
+      : { frequency: unit, interval: safeInterval, by_weekday: [], by_monthday: null };
+  return { spec, anchor_mode: "schedule", ends_at: null, max_occurrences: null };
+}
+
 export function recurrenceFromPreset(
   preset: RecurrencePreset,
   date: string | null,
   weekdays: TaskWeekdayCode[] = [],
 ): RecurrenceInput | null {
-  if (preset === "none") return null;
-  const weekday = weekdays[0] ?? weekdayCodeOfDate(date);
-  const weeklyDays = weekdays.length > 0 ? [...weekdays] : [weekday];
-  const spec: RecurrenceSpec =
-    preset === "daily"
-      ? { frequency: "daily", interval: 1, by_weekday: [], by_monthday: null }
-      : preset === "weekdays"
-        ? { frequency: "weekly", interval: 1, by_weekday: ["MO", "TU", "WE", "TH", "FR"], by_monthday: null }
-        : preset === "weekly"
-          ? { frequency: "weekly", interval: 1, by_weekday: weeklyDays, by_monthday: null }
-          : preset === "biweekly"
-            ? { frequency: "weekly", interval: 2, by_weekday: weeklyDays, by_monthday: null }
-            : preset === "monthly"
-              ? { frequency: "monthly", interval: 1, by_weekday: [], by_monthday: null }
-              : { frequency: "yearly", interval: 1, by_weekday: [], by_monthday: null };
-  return { spec, anchor_mode: "schedule", ends_at: null, max_occurrences: null };
+  if (preset === "none" || preset === "manual") return null;
+  if (preset === "hourly") return recurrenceFromManual("hourly", 1, date, weekdays);
+  if (preset === "daily") return recurrenceFromManual("daily", 1, date, weekdays);
+  if (preset === "weekdays") {
+    return {
+      spec: {
+        frequency: "weekly",
+        interval: 1,
+        by_weekday: ["MO", "TU", "WE", "TH", "FR"],
+        by_monthday: null,
+      },
+      anchor_mode: "schedule",
+      ends_at: null,
+      max_occurrences: null,
+    };
+  }
+  if (preset === "weekly") return recurrenceFromManual("weekly", 1, date, weekdays);
+  if (preset === "biweekly") return recurrenceFromManual("weekly", 2, date, weekdays);
+  if (preset === "monthly") return recurrenceFromManual("monthly", 1, date, weekdays);
+  return recurrenceFromManual("yearly", 1, date, weekdays);
 }
 
-/** Ordnet eine bestehende Regel einer Voreinstellung zu (oder `null` für individuelle Regeln). */
+/** Ordnet eine bestehende Regel einer Voreinstellung zu (oder `null` → manuell). */
 export function presetOfRecurrence(rule: RecurrenceInput | null, date: string | null): RecurrencePreset | null {
   if (!rule) return "none";
   const sameSpec = (preset: RecurrencePreset) => {
+    if (preset === "none" || preset === "manual") return false;
     const weekdays = (rule.spec.by_weekday ?? []) as TaskWeekdayCode[];
     const candidate = recurrenceFromPreset(preset, date, weekdays);
     return (
@@ -131,7 +166,13 @@ export function presetOfRecurrence(rule: RecurrenceInput | null, date: string | 
       candidate.anchor_mode === rule.anchor_mode
     );
   };
-  return RECURRENCE_PRESETS.find((p) => p !== "none" && sameSpec(p)) ?? null;
+  return RECURRENCE_PRESETS.find((p) => sameSpec(p)) ?? null;
+}
+
+/** Unit aus einer bestehenden Regel für die manuelle Eingabe. */
+export function unitOfRecurrence(rule: RecurrenceInput | null): RecurrenceUnit {
+  const freq = rule?.spec.frequency;
+  return freq && (RECURRENCE_UNITS as readonly string[]).includes(freq) ? (freq as RecurrenceUnit) : "daily";
 }
 
 export function todayString(now = new Date()): string {

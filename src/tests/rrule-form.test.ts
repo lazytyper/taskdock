@@ -6,6 +6,7 @@ const wednesday = new Date(2026, 5, 10);
 describe("rruleToDraft", () => {
   it("liest einfache Regeln", () => {
     expect(rruleToDraft("FREQ=DAILY")).toMatchObject({ freq: "daily", interval: 1, ends: "never" });
+    expect(rruleToDraft("FREQ=HOURLY;INTERVAL=2")).toMatchObject({ freq: "hourly", interval: 2, ends: "never" });
     expect(rruleToDraft("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=6")).toMatchObject({
       freq: "weekly",
       interval: 2,
@@ -18,7 +19,7 @@ describe("rruleToDraft", () => {
   });
 
   it("behält nicht abbildbare Regeln unverändert (custom)", () => {
-    for (const rule of ["FREQ=MONTHLY;BYDAY=1MO", "FREQ=WEEKLY;BYMONTH=3", "FREQ=DAILY;COUNT=3;UNTIL=20260101", "FREQ=HOURLY"]) {
+    for (const rule of ["FREQ=MONTHLY;BYDAY=1MO", "FREQ=WEEKLY;BYMONTH=3", "FREQ=DAILY;COUNT=3;UNTIL=20260101", "FREQ=HOURLY;BYDAY=MO"]) {
       const draft = rruleToDraft(rule);
       expect(draft.freq).toBe("custom");
       expect(draftToRrule(draft, wednesday)).toBe(rule);
@@ -34,6 +35,7 @@ describe("rruleToDraft", () => {
 describe("draftToRrule", () => {
   it("erzeugt kanonische Regeln", () => {
     expect(draftToRrule({ ...emptyRecurrence(), freq: "daily" }, wednesday)).toBe("FREQ=DAILY");
+    expect(draftToRrule({ ...emptyRecurrence(), freq: "hourly", interval: 3 }, wednesday)).toBe("FREQ=HOURLY;INTERVAL=3");
     expect(draftToRrule({ ...emptyRecurrence(), freq: "weekly", interval: 2, weekdays: ["FR", "MO"] }, wednesday)).toBe(
       "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR",
     );

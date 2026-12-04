@@ -4,7 +4,7 @@
 //! löst jede Instanz erst danach nach UTC auf. Ein Termin um 09:00 Europe/Berlin
 //! bleibt dadurch über Sommer-/Winterzeitumstellungen hinweg um 09:00 Ortszeit.
 //!
-//! Unterstützt: `FREQ` (DAILY/WEEKLY/MONTHLY/YEARLY), `INTERVAL`, `COUNT`, `UNTIL`,
+//! Unterstützt: `FREQ` (HOURLY/DAILY/WEEKLY/MONTHLY/YEARLY), `INTERVAL`, `COUNT`, `UNTIL`,
 //! `BYDAY` (inkl. Ordinalen wie `1MO`/`-1FR` bei MONTHLY/YEARLY), `BYMONTHDAY`,
 //! `BYMONTH`, `WKST`. Alles andere wird mit `CoreError::Validation` abgelehnt.
 
@@ -21,6 +21,7 @@ use crate::error::{CoreError, CoreResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Freq {
+    Hourly,
     Daily,
     Weekly,
     Monthly,
@@ -30,6 +31,7 @@ pub enum Freq {
 impl Freq {
     pub fn as_rrule(self) -> &'static str {
         match self {
+            Self::Hourly => "HOURLY",
             Self::Daily => "DAILY",
             Self::Weekly => "WEEKLY",
             Self::Monthly => "MONTHLY",
@@ -39,6 +41,7 @@ impl Freq {
 
     pub fn as_column(self) -> &'static str {
         match self {
+            Self::Hourly => "hourly",
             Self::Daily => "daily",
             Self::Weekly => "weekly",
             Self::Monthly => "monthly",
@@ -137,6 +140,7 @@ impl RRule {
             match key.trim().to_ascii_uppercase().as_str() {
                 "FREQ" => {
                     freq = Some(match value.to_ascii_uppercase().as_str() {
+                        "HOURLY" => Freq::Hourly,
                         "DAILY" => Freq::Daily,
                         "WEEKLY" => Freq::Weekly,
                         "MONTHLY" => Freq::Monthly,
@@ -221,7 +225,16 @@ impl RRule {
         if rule.count.is_some() && rule.until.is_some() {
             return Err(invalid("COUNT und UNTIL schließen sich aus"));
         }
-        if matches!(rule.freq, Freq::Daily | Freq::Weekly)
+        if rule.freq == Freq::Hourly
+            && (!rule.by_day.is_empty()
+                || !rule.by_monthday.is_empty()
+                || !rule.by_month.is_empty())
+        {
+            return Err(invalid(
+                "BYDAY/BYMONTHDAY/BYMONTH werden bei HOURLY nicht unterstützt",
+            ));
+        }
+        if matches!(rule.freq, Freq::Daily | Freq::Weekly | Freq::Hourly)
             && rule.by_day.iter().any(|d| d.ordinal.is_some())
         {
             return Err(invalid("Ordinale BYDAY-Werte nur bei MONTHLY/YEARLY"));
@@ -455,6 +468,9 @@ impl<'a> DayGenerator<'a> {
         self.period += 1;
         let mut dates: Vec<NaiveDate> = Vec::new();
         match r.freq {
+            Freq::Hourly => {
+                // Stunden-Serien expandieren über `Series::hourly_starts_in`.
+            }
             Freq::Daily => {
                 if let Some(d) = self.dtstart.checked_add_signed(Duration::days(k * step)) {
                     dates.push(d);
@@ -536,6 +552,7 @@ fn first_period(rule: &RRule, dtstart: NaiveDate, from: NaiveDate) -> i64 {
     }
     let step = i64::from(rule.interval);
     let periods = match rule.freq {
+        Freq::Hourly => (from - dtstart).num_days() * 24 / step,
         Freq::Daily => (from - dtstart).num_days() / step,
         Freq::Weekly => (from - dtstart).num_days() / 7 / step,
         Freq::Monthly => {
@@ -638,6 +655,9 @@ impl Series {
         to: DateTime<Utc>,
         limit: usize,
     ) -> Vec<Occurrence> {
+        if self.rule.freq == Freq::Hourly {
+            return self.hourly_starts_in(from, to, limit);
+        }
         let dtstart = self.start.with_timezone(&self.tz).date_naive();
         let from_local = (from - Duration::days(2))
             .with_timezone(&self.tz)
@@ -652,6 +672,52 @@ impl Series {
                 break;
             }
             let Some(occ) = self.build(date) else { break };
+            if self.past_until(&occ, date) {
+                break;
+            }
+            if occ.start >= to {
+                break;
+            }
+            if occ.start >= from && !self.is_excluded(occ.start) {
+                out.push(occ);
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    /// Stündliche Expansion in lokaler Wandzeit (DST-sicher über `resolve_local`).
+    fn hourly_starts_in(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+        limit: usize,
+    ) -> Vec<Occurrence> {
+        let step_h = i64::from(self.rule.interval.max(1));
+        let dtstart_local = self.start.with_timezone(&self.tz).naive_local();
+        let from_local = from.with_timezone(&self.tz).naive_local();
+        // Bei COUNT immer ab DTSTART zählen (wie DayGenerator::first_period).
+        let first_k = if self.rule.count.is_some() || from_local <= dtstart_local {
+            0_i64
+        } else {
+            let hours = (from_local - dtstart_local).num_hours();
+            ((hours / step_h) - 1).max(0)
+        };
+        let max_iters = limit.saturating_mul(4).max(10_000);
+        let mut out = Vec::new();
+        for (emitted, k) in (first_k..).take(max_iters).enumerate() {
+            if self.rule.count.is_some_and(|c| (emitted as u32) >= c) {
+                break;
+            }
+            let local = dtstart_local + Duration::hours(k * step_h);
+            let start = resolve_local(self.tz, local);
+            let occ = Occurrence {
+                start,
+                end: start + (self.end - self.start),
+            };
+            let date = local.date();
             if self.past_until(&occ, date) {
                 break;
             }
@@ -745,12 +811,61 @@ mod tests {
             RRule::parse("FREQ=MONTHLY;BYDAY=-1FR").unwrap().to_text(),
             "FREQ=MONTHLY;BYDAY=-1FR"
         );
-        assert!(RRule::parse("FREQ=HOURLY").is_err());
+        assert_eq!(
+            RRule::parse("FREQ=HOURLY").unwrap().to_text(),
+            "FREQ=HOURLY"
+        );
+        assert_eq!(
+            RRule::parse("FREQ=HOURLY;INTERVAL=2;COUNT=4")
+                .unwrap()
+                .to_text(),
+            "FREQ=HOURLY;INTERVAL=2;COUNT=4"
+        );
+        assert!(RRule::parse("FREQ=HOURLY;BYDAY=MO").is_err());
         assert!(RRule::parse("FREQ=MONTHLY;BYSETPOS=1").is_err());
         assert!(RRule::parse("FREQ=DAILY;COUNT=3;UNTIL=20260101").is_err());
         assert!(RRule::parse("INTERVAL=2").is_err());
         assert!(RRule::parse("FREQ=DAILY;INTERVAL=0").is_err());
         assert!(RRule::parse("FREQ=WEEKLY;BYDAY=1MO").is_err());
+    }
+
+    #[test]
+    fn hourly_expands_in_wall_time() {
+        let s = series(
+            "FREQ=HOURLY;INTERVAL=2;COUNT=4",
+            "2026-12-01T08:00:00Z", // 09:00 CET
+            "2026-12-01T08:30:00Z",
+            "Europe/Berlin",
+            false,
+        );
+        let times = local_times(&s, "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z");
+        assert_eq!(
+            times,
+            [
+                "2026-12-01 09:00",
+                "2026-12-01 11:00",
+                "2026-12-01 13:00",
+                "2026-12-01 15:00"
+            ]
+        );
+        let plain = series(
+            "FREQ=HOURLY",
+            "2026-12-01T22:30:00Z", // 23:30 CET
+            "2026-12-01T23:00:00Z",
+            "Europe/Berlin",
+            false,
+        );
+        // bis 02:00Z inkl. 01:30Z (= 02:30 CET), exklusiv 02:00Z
+        let overnight = local_times(&plain, "2026-12-01T22:00:00Z", "2026-12-02T02:00:00Z");
+        assert_eq!(
+            overnight,
+            [
+                "2026-12-01 23:30",
+                "2026-12-02 00:30",
+                "2026-12-02 01:30",
+                "2026-12-02 02:30"
+            ]
+        );
     }
 
     #[test]

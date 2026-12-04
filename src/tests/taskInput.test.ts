@@ -6,8 +6,10 @@ import {
   emptyTaskInput,
   inputFromDetail,
   presetOfRecurrence,
+  recurrenceFromManual,
   recurrenceFromPreset,
   reminderOffsetsOf,
+  unitOfRecurrence,
   weekdayCodeOfDate,
 } from "../lib/utils/taskInput";
 
@@ -120,6 +122,7 @@ describe("dueTimeOf / reminderOffsetsOf / absoluteReminderOf", () => {
 describe("Wiederholungs-Voreinstellungen", () => {
   it("erzeugt und erkennt Regeln", () => {
     expect(recurrenceFromPreset("none", null)).toBeNull();
+    expect(recurrenceFromPreset("manual", null)).toBeNull();
     // 2. Dezember 2026 ist ein Mittwoch.
     const weekly = recurrenceFromPreset("weekly", "2026-12-02");
     expect(weekly?.spec).toEqual({ frequency: "weekly", interval: 1, by_weekday: ["WE"], by_monthday: null });
@@ -128,6 +131,19 @@ describe("Wiederholungs-Voreinstellungen", () => {
     expect(presetOfRecurrence(null, null)).toBe("none");
     const custom = { ...weekly!, spec: { ...weekly!.spec, interval: 3 } };
     expect(presetOfRecurrence(custom, "2026-12-02")).toBeNull();
+  });
+
+  it("erzeugt stündliche und manuelle Regeln", () => {
+    const hourly = recurrenceFromPreset("hourly", "2026-12-02");
+    expect(hourly?.spec).toEqual({ frequency: "hourly", interval: 1, by_weekday: [], by_monthday: null });
+    expect(presetOfRecurrence(hourly, "2026-12-02")).toBe("hourly");
+    const everyTwoHours = recurrenceFromManual("hourly", 2, null);
+    expect(everyTwoHours.spec).toEqual({ frequency: "hourly", interval: 2, by_weekday: [], by_monthday: null });
+    expect(presetOfRecurrence(everyTwoHours, null)).toBeNull();
+    expect(unitOfRecurrence(everyTwoHours)).toBe("hourly");
+    const everyThreeDays = recurrenceFromManual("daily", 3, null);
+    expect(everyThreeDays.spec.interval).toBe(3);
+    expect(everyThreeDays.spec.frequency).toBe("daily");
   });
 
   it("erlaubt explizite Wochentage (jeden Montag)", () => {

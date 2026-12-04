@@ -169,11 +169,11 @@ re!(
 );
 re!(
     REC_EVERY_N,
-    r"(?i)(?:^|\s)((?:alle|every)\s+(?P<n>[0-9]{1,3})\s+(?P<unit>tagen|tage|wochen|monaten|monate|jahren|jahre|days|weeks|months|years))"
+    r"(?i)(?:^|\s)((?:alle|every)\s+(?P<n>[0-9]{1,3})\s+(?P<unit>stunden|stunde|std|hours|hour|h|tagen|tage|wochen|monaten|monate|jahren|jahre|days|weeks|months|years))"
 );
 re!(
     REC_KEYWORD,
-    r"(?i)(?:^|\s)((?P<word>täglich|daily|werktags|weekdays|wöchentlich|weekly|monatlich|monthly|jährlich|yearly|annually|jeden\s+werktag|every\s+weekday|jeden\s+tag|every\s+day|jede\s+woche|every\s+week|jeden\s+monat|every\s+month|jedes\s+jahr|every\s+year)(?:\s+am\s+(?P<md>[0-9]{1,2})\.)?)"
+    r"(?i)(?:^|\s)((?P<word>stündlich|hourly|täglich|daily|werktags|weekdays|wöchentlich|weekly|monatlich|monthly|jährlich|yearly|annually|jede\s+stunde|every\s+hour|jeden\s+werktag|every\s+weekday|jeden\s+tag|every\s+day|jede\s+woche|every\s+week|jeden\s+monat|every\s+month|jedes\s+jahr|every\s+year)(?:\s+am\s+(?P<md>[0-9]{1,2})\.)?)"
 );
 re!(
     REL_OFFSET,
@@ -844,6 +844,8 @@ mod tests {
         assert_eq!(rule("Backup weekly").frequency, F::Weekly);
         assert_eq!(rule("Miete monatlich am 3.").by_monthday, Some(3));
         assert_eq!(rule("Versicherung jährlich").frequency, F::Yearly);
+        assert_eq!(rule("Check stündlich").frequency, F::Hourly);
+        assert_eq!(rule("Ping hourly").frequency, F::Hourly);
         assert_eq!(
             rule("Standup werktags 9:30").by_weekday,
             vec!["MO", "TU", "WE", "TH", "FR"]
@@ -855,6 +857,11 @@ mod tests {
         );
         let every_n = rule("Gießen alle 3 Tage");
         assert_eq!((every_n.frequency, every_n.interval), (F::Daily, 3));
+        let every_hours = rule("Status alle 2 Stunden");
+        assert_eq!(
+            (every_hours.frequency, every_hours.interval),
+            (F::Hourly, 2)
+        );
         assert_eq!(rule("Team sync every friday").by_weekday, vec!["FR"]);
 
         let r = p("Wochenrückblick schreiben jeden Freitag um 16 Uhr @arbeit");
