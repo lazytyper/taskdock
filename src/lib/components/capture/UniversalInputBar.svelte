@@ -238,8 +238,8 @@
           type="button"
           aria-pressed={activeType === choice.id}
           onclick={() => setType(choice.id)}
-          class="rounded-md px-2.5 py-1 text-xs {activeType === choice.id
-            ? 'bg-accent-soft font-medium text-accent'
+          class="rounded-md px-2.5 py-1 text-xs font-medium {activeType === choice.id
+            ? 'bg-accent-soft text-accent'
             : 'text-fg-muted hover:text-fg'}"
         >
           {choice.label()}
