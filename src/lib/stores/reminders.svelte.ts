@@ -1,6 +1,8 @@
 import { commands, events, type ReminderDto } from "../bindings";
 import { call, errorMessage, isTauri } from "../ipc/client";
+import { playReminderTone } from "../utils/sounds";
 import { focus } from "./focus.svelte";
+import { settings } from "./settings.svelte";
 
 export interface ActiveReminder {
   reminder: ReminderDto;
@@ -38,6 +40,8 @@ export class RemindersStore {
   #add(reminder: ReminderDto, missed: boolean): void {
     const rest = this.items.filter((i) => i.reminder.id !== reminder.id);
     this.items = [...rest, { reminder, missed }].sort((a, b) => a.reminder.trigger_at.localeCompare(b.reminder.trigger_at));
+    // Nur live ausgelöste Erinnerungen tönt; verpasste beim Start bleiben stumm.
+    if (!missed && settings.value.sound_enabled) void playReminderTone();
   }
 
   #remove(id: string): void {

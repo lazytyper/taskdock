@@ -36,6 +36,8 @@ pub struct AppSettings {
     pub theme: ThemePreference,
     pub locale: Locale,
     pub week_start: WeekStart,
+    /// Lokaler Erinnerungston im Frontend (kein Cloud-/OS-Sound).
+    pub sound_enabled: bool,
     pub window: WindowSettings,
     /// Immer vollständig: genau ein Eintrag je Aktion.
     pub shortcuts: Vec<ShortcutBinding>,
@@ -47,6 +49,7 @@ impl Default for AppSettings {
             theme: ThemePreference::default(),
             locale: Locale::default(),
             week_start: WeekStart::default(),
+            sound_enabled: true,
             window: WindowSettings::default(),
             shortcuts: shortcuts::default_bindings(),
         }
@@ -59,6 +62,7 @@ pub struct SettingsPatch {
     pub theme: Option<ThemePreference>,
     pub locale: Option<Locale>,
     pub week_start: Option<WeekStart>,
+    pub sound_enabled: Option<bool>,
     pub window: Option<WindowSettings>,
     pub shortcuts: Option<Vec<ShortcutBinding>>,
 }
@@ -68,6 +72,7 @@ pub const KEY_SHORTCUTS: &str = "shortcuts";
 pub const KEY_THEME: &str = "theme";
 pub const KEY_LOCALE: &str = "locale";
 pub const KEY_WEEK_START: &str = "week_start";
+pub const KEY_SOUND_ENABLED: &str = "sound_enabled";
 
 impl AppSettings {
     /// Baut die Einstellungen aus gespeicherten Key/JSON-Paaren. Unbekannte Keys und
@@ -85,6 +90,9 @@ impl AppSettings {
                     .is_ok(),
                 KEY_WEEK_START => serde_json::from_str(json)
                     .map(|v| settings.week_start = v)
+                    .is_ok(),
+                KEY_SOUND_ENABLED => serde_json::from_str(json)
+                    .map(|v| settings.sound_enabled = v)
                     .is_ok(),
                 KEY_WINDOW => serde_json::from_str::<WindowSettings>(json)
                     .map(|v| settings.window = v.sanitized())
@@ -114,6 +122,9 @@ impl SettingsPatch {
         if let Some(v) = self.week_start {
             pairs.push((KEY_WEEK_START, serde_json::to_string(&v)?));
         }
+        if let Some(v) = self.sound_enabled {
+            pairs.push((KEY_SOUND_ENABLED, serde_json::to_string(&v)?));
+        }
         if let Some(v) = &self.window {
             pairs.push((KEY_WINDOW, serde_json::to_string(&v.clone().sanitized())?));
         }
@@ -140,6 +151,22 @@ mod tests {
         ]);
         assert_eq!(s.theme, ThemePreference::Dark);
         assert_eq!(s.locale, Locale::De);
+        assert!(s.sound_enabled);
+    }
+
+    #[test]
+    fn sound_enabled_roundtrip() {
+        let patch = SettingsPatch {
+            sound_enabled: Some(false),
+            ..Default::default()
+        };
+        let pairs = patch.to_pairs().unwrap();
+        assert_eq!(pairs, vec![(KEY_SOUND_ENABLED, "false".into())]);
+        let s = AppSettings::from_pairs(pairs.iter().map(|(k, v)| (*k, v.as_str())));
+        assert!(!s.sound_enabled);
+
+        let broken = AppSettings::from_pairs([(KEY_SOUND_ENABLED, "\"laut\"")]);
+        assert!(broken.sound_enabled);
     }
 
     #[test]

@@ -116,6 +116,8 @@ export type AppSettings_Deserialize = {
 	theme: ThemePreference,
 	locale: Locale,
 	week_start: WeekStart,
+	/**  Lokaler Erinnerungston im Frontend (kein Cloud-/OS-Sound). */
+	sound_enabled: boolean,
 	window: WindowSettings_Deserialize,
 	/**  Immer vollständig: genau ein Eintrag je Aktion. */
 	shortcuts: ShortcutBinding_Deserialize[],
@@ -125,6 +127,8 @@ export type AppSettings_Serialize = {
 	theme: ThemePreference,
 	locale: Locale,
 	week_start: WeekStart,
+	/**  Lokaler Erinnerungston im Frontend (kein Cloud-/OS-Sound). */
+	sound_enabled: boolean,
 	window: WindowSettings_Serialize,
 	/**  Immer vollständig: genau ein Eintrag je Aktion. */
 	shortcuts: ShortcutBinding_Serialize[],
@@ -1017,6 +1021,7 @@ export type SettingsPatch_Deserialize = {
 	theme?: ThemePreference | null,
 	locale?: Locale | null,
 	week_start?: WeekStart | null,
+	sound_enabled?: boolean | null,
 	window?: WindowSettings_Deserialize | null,
 	shortcuts?: ShortcutBinding_Deserialize[] | null,
 };
@@ -1026,6 +1031,7 @@ export type SettingsPatch_Serialize = {
 	theme: ThemePreference | null,
 	locale: Locale | null,
 	week_start: WeekStart | null,
+	sound_enabled: boolean | null,
 	window: WindowSettings_Serialize | null,
 	shortcuts: ShortcutBinding_Serialize[] | null,
 };
