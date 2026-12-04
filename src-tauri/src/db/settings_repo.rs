@@ -61,17 +61,19 @@ mod tests {
                     &SettingsPatch {
                         theme: Some(ThemePreference::Dark),
                         week_start: Some(WeekStart::Sunday),
+                        sound_enabled: Some(false),
                         ..Default::default()
                     },
                 )
             })
             .unwrap();
-        assert_eq!(changed, vec!["theme", "week_start"]);
+        assert_eq!(changed, vec!["theme", "week_start", "sound_enabled"]);
 
         let loaded = t.db.read(load).unwrap();
         assert_eq!(loaded.theme, ThemePreference::Dark);
         assert_eq!(loaded.week_start, WeekStart::Sunday);
         assert_eq!(loaded.locale, Locale::De);
+        assert!(!loaded.sound_enabled);
 
         t.db.write(|tx| {
             apply_patch(

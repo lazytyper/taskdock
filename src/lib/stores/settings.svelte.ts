@@ -20,6 +20,7 @@ const DEFAULTS: AppSettings = {
   theme: "system",
   locale: "de",
   week_start: "monday",
+  sound_enabled: true,
   window: DEFAULT_WINDOW,
   shortcuts: defaultBindings(),
 };

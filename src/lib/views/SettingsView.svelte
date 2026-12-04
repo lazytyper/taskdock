@@ -70,6 +70,21 @@
       >
         {#each weekStarts as w (w.value)}<option value={w.value}>{w.label()}</option>{/each}
       </select>
+
+      <span>{m.settings_sound()}</span>
+      <div class="grid gap-1">
+        <label class="flex items-center gap-2" for="setting-sound-enabled">
+          <input
+            id="setting-sound-enabled"
+            type="checkbox"
+            data-testid="setting-sound-enabled"
+            checked={settings.value.sound_enabled}
+            onchange={(e) => settings.update({ sound_enabled: e.currentTarget.checked })}
+          />
+          {m.settings_sound_enabled()}
+        </label>
+        <p class="text-xs text-fg-muted">{m.settings_sound_hint()}</p>
+      </div>
     </div>
     {#if settings.error}
       <p role="alert" class="mt-3 text-sm text-danger">{m.error_generic({ message: settings.error })}</p>
