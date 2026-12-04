@@ -226,7 +226,9 @@ impl RRule {
             return Err(invalid("COUNT und UNTIL schließen sich aus"));
         }
         if rule.freq == Freq::Hourly
-            && (!rule.by_day.is_empty() || !rule.by_monthday.is_empty() || !rule.by_month.is_empty())
+            && (!rule.by_day.is_empty()
+                || !rule.by_monthday.is_empty()
+                || !rule.by_month.is_empty())
         {
             return Err(invalid(
                 "BYDAY/BYMONTHDAY/BYMONTH werden bei HOURLY nicht unterstützt",
@@ -696,21 +698,20 @@ impl Series {
         let step_h = i64::from(self.rule.interval.max(1));
         let dtstart_local = self.start.with_timezone(&self.tz).naive_local();
         let from_local = from.with_timezone(&self.tz).naive_local();
-        let mut k = if from_local <= dtstart_local {
+        // Bei COUNT immer ab DTSTART zählen (wie DayGenerator::first_period).
+        let first_k = if self.rule.count.is_some() || from_local <= dtstart_local {
             0_i64
         } else {
             let hours = (from_local - dtstart_local).num_hours();
             ((hours / step_h) - 1).max(0)
         };
-        let mut emitted = 0_u32;
-        let mut out = Vec::new();
         let max_iters = limit.saturating_mul(4).max(10_000);
-        for _ in 0..max_iters {
-            if self.rule.count.is_some_and(|c| emitted >= c) {
+        let mut out = Vec::new();
+        for (emitted, k) in (first_k..).take(max_iters).enumerate() {
+            if self.rule.count.is_some_and(|c| (emitted as u32) >= c) {
                 break;
             }
             let local = dtstart_local + Duration::hours(k * step_h);
-            k += 1;
             let start = resolve_local(self.tz, local);
             let occ = Occurrence {
                 start,
@@ -720,7 +721,6 @@ impl Series {
             if self.past_until(&occ, date) {
                 break;
             }
-            emitted += 1;
             if occ.start >= to {
                 break;
             }
@@ -811,7 +811,10 @@ mod tests {
             RRule::parse("FREQ=MONTHLY;BYDAY=-1FR").unwrap().to_text(),
             "FREQ=MONTHLY;BYDAY=-1FR"
         );
-        assert_eq!(RRule::parse("FREQ=HOURLY").unwrap().to_text(), "FREQ=HOURLY");
+        assert_eq!(
+            RRule::parse("FREQ=HOURLY").unwrap().to_text(),
+            "FREQ=HOURLY"
+        );
         assert_eq!(
             RRule::parse("FREQ=HOURLY;INTERVAL=2;COUNT=4")
                 .unwrap()

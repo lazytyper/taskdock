@@ -326,15 +326,10 @@ pub fn next_after(spec: &RecurrenceSpec, anchor: NaiveDate) -> Option<NaiveDate>
 
 /// Nächster Zeitpunkt strikt nach `anchor` (Wandzeit). Für stündliche Regeln die
 /// kanonische Fortschaltung; sonst Tagessprung bei gleicher Uhrzeit.
-pub fn next_after_datetime(
-    spec: &RecurrenceSpec,
-    anchor: NaiveDateTime,
-) -> Option<NaiveDateTime> {
+pub fn next_after_datetime(spec: &RecurrenceSpec, anchor: NaiveDateTime) -> Option<NaiveDateTime> {
     let interval = spec.interval.max(1);
     match spec.frequency {
-        RecurrenceFrequency::Hourly => {
-            Some(anchor + chrono::Duration::hours(i64::from(interval)))
-        }
+        RecurrenceFrequency::Hourly => Some(anchor + chrono::Duration::hours(i64::from(interval))),
         _ => {
             let next_day = next_after(spec, anchor.date())?;
             Some(next_day.and_time(anchor.time()))

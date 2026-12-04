@@ -1460,7 +1460,10 @@ mod tests {
             task.recurrence.as_ref().unwrap().spec.frequency,
             RecurrenceFrequency::Hourly
         );
-        assert_eq!(task.recurrence.as_ref().unwrap().rrule_text, "FREQ=HOURLY;INTERVAL=1");
+        assert_eq!(
+            task.recurrence.as_ref().unwrap().rrule_text,
+            "FREQ=HOURLY;INTERVAL=1"
+        );
 
         // `at` ist UTC: 09:05Z = 10:05 Berlin, knapp nach der Fälligkeit 10:00.
         let result = core.complete_task_at(&task.id, at(1, 9, 5)).unwrap();
