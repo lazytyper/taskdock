@@ -256,6 +256,8 @@ impl AppCore {
             estimated_minutes: None,
             pinned: false,
             reminder_offsets: Vec::new(),
+            reminder_date: None,
+            reminder_time: None,
             recurrence: None,
             timezone: None,
         })?;

@@ -135,6 +135,22 @@ pub async fn duplicate_task(
     Ok(task)
 }
 
+/// Zusätzliche offene Instanzen für manuell gewählte Termine (ohne gemeinsame Serie).
+#[tauri::command]
+#[specta::specta]
+pub async fn schedule_task_dates(
+    app: AppHandle,
+    core: State<'_, AppCore>,
+    id: String,
+    dates: Vec<String>,
+) -> CmdResult<Vec<TaskDetail>> {
+    let created = core.schedule_task_dates(&id, &dates)?;
+    let mut ids: Vec<String> = created.iter().map(|t| t.id.clone()).collect();
+    ids.push(id);
+    emit_task_changed(&app, ids);
+    Ok(created)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_task_pinned(

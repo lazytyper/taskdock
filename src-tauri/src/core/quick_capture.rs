@@ -53,6 +53,8 @@ pub fn task_input_from_preview(
         estimated_minutes: existing.and_then(|d| d.estimated_minutes),
         pinned: existing.is_some_and(|d| d.pinned),
         reminder_offsets,
+        reminder_date: None,
+        reminder_time: None,
         recurrence,
         timezone: Some(timezone.to_string()),
     })

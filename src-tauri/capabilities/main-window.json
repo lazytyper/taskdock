@@ -27,6 +27,7 @@
     "allow-archive-task",
     "allow-delete-task",
     "allow-duplicate-task",
+    "allow-schedule-task-dates",
     "allow-set-task-pinned",
     "allow-reorder-task",
     "allow-add-subtask",

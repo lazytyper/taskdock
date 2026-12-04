@@ -98,7 +98,13 @@ pub struct UpsertTaskInput {
     pub estimated_minutes: Option<u32>,
     pub pinned: bool,
     /// Erinnerungen in Minuten vor der Fälligkeit (Aufgaben ohne Uhrzeit: bezogen auf 09:00).
+    /// Hat Vorrang vor `reminder_date`, sofern nicht leer.
     pub reminder_offsets: Vec<u32>,
+    /// Festes Erinnerungsdatum `YYYY-MM-DD` (unabhängig vom Fälligkeitsdatum).
+    /// Speichert eine Erinnerung mit `offset_minutes = None`.
+    pub reminder_date: Option<String>,
+    /// Lokale Uhrzeit `HH:MM` zu `reminder_date` (Standard: 09:00).
+    pub reminder_time: Option<String>,
     pub recurrence: Option<RecurrenceInput>,
     /// IANA-Zeitzone des Nutzers (Standard: `Europe/Berlin`).
     pub timezone: Option<String>,

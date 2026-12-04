@@ -164,6 +164,19 @@
           <span class={overdue ? "text-danger" : ""}>
             {formatDate(task.due_at, task.due_is_all_day ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" })}
           </span>
+        {:else if !done}
+          <button
+            type="button"
+            class="rounded px-1 text-accent hover:underline"
+            title={m.tasks_assign_due()}
+            onclick={(event) => {
+              event.stopPropagation();
+              tasksStore.selectedId = task.id;
+              tasksStore.expandedId = task.id;
+            }}
+          >
+            {m.tasks_assign_due()}
+          </button>
         {/if}
         {#if task.is_recurring}
           <span class="inline-flex items-center gap-0.5" title={m.tasks_recurring()}>
