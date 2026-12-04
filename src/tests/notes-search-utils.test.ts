@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { handleGlobalShortcut } from "../lib/keyboard/shortcuts";
+import { captureStore } from "../lib/stores/capture.svelte";
 import { focus } from "../lib/stores/focus.svelte";
 import { matchesQuickFilter, notesUi } from "../lib/stores/notes.svelte";
 import { searchUi } from "../lib/stores/search.svelte";
-import { shell } from "../lib/stores/shell.svelte";
+import { captureTypeForView, shell } from "../lib/stores/shell.svelte";
 import { markedParts, rangeFor } from "../lib/utils/search-range";
 import { normalizeTag } from "../lib/utils/tags";
 
@@ -132,6 +133,35 @@ describe("Stores", () => {
     expect(shell.view).toBe("tasks");
     expect(shell.takeTasksFilter()).toBe("done");
     expect(shell.takeTasksFilter()).toBeNull();
+  });
+
+  it("ordnet Nav-Bereichen den passenden Capture-Typ zu", () => {
+    expect(captureTypeForView("tasks")).toBe("task");
+    expect(captureTypeForView("events")).toBe("event");
+    expect(captureTypeForView("calendar")).toBe("event");
+    expect(captureTypeForView("notes")).toBe("note");
+    expect(captureTypeForView("links")).toBe("link");
+    expect(captureTypeForView("today")).toBeNull();
+    expect(captureTypeForView("search")).toBeNull();
+  });
+
+  it("setzt den Capture-Typ-Tab beim Navigieren auf passende Bereiche", () => {
+    captureStore.setTypeOverride(null);
+    shell.navigate("today");
+    expect(captureStore.typeOverride).toBeNull();
+
+    shell.navigate("tasks");
+    expect(captureStore.typeOverride).toBe("task");
+    shell.navigate("events");
+    expect(captureStore.typeOverride).toBe("event");
+    shell.navigate("notes");
+    expect(captureStore.typeOverride).toBe("note");
+    shell.navigate("links");
+    expect(captureStore.typeOverride).toBe("link");
+
+    // Bereiche ohne Typ-Pendant lassen die bisherige Wahl stehen.
+    shell.navigate("search");
+    expect(captureStore.typeOverride).toBe("link");
   });
 });
 

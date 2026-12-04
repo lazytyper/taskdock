@@ -1,7 +1,22 @@
+import type { ItemType } from "../bindings";
 import type { TaskFilterId } from "../utils/taskFilters";
+import { captureStore } from "./capture.svelte";
 
 export const VIEWS = ["today", "tasks", "events", "calendar", "notes", "links", "search", "archive", "settings"] as const;
 export type ViewId = (typeof VIEWS)[number];
+
+/** Nav-Bereich → Capture-Typ-Tab (nur passende Paare). */
+export const CAPTURE_TYPE_BY_VIEW: Partial<Record<ViewId, ItemType>> = {
+  tasks: "task",
+  events: "event",
+  calendar: "event",
+  notes: "note",
+  links: "link",
+};
+
+export function captureTypeForView(view: ViewId): ItemType | null {
+  return CAPTURE_TYPE_BY_VIEW[view] ?? null;
+}
 
 export class ShellStore {
   view = $state<ViewId>("today");
@@ -12,6 +27,8 @@ export class ShellStore {
 
   navigate(view: ViewId): void {
     this.view = view;
+    const type = captureTypeForView(view);
+    if (type) captureStore.setTypeOverride(type);
   }
 
   /** Öffnet die Aufgabenansicht mit gesetztem Filter. */
