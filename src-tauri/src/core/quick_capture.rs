@@ -44,7 +44,10 @@ pub fn task_input_from_preview(
     });
     Ok(UpsertTaskInput {
         title: preview.title.clone(),
-        description_md: existing.map(|d| d.description_md.clone()),
+        description_md: preview
+            .task_note
+            .clone()
+            .or_else(|| existing.map(|d| d.description_md.clone())),
         priority: preview.priority,
         category_name: preview.category.clone(),
         tags: preview.tags.clone(),
@@ -142,7 +145,12 @@ impl AppCore {
 
     pub fn submit_quick_input(&self, commit: &QuickCaptureCommit) -> CoreResult<CreatedItemRef> {
         let now = parse_local_now(&commit.now_iso)?;
-        let preview = nlp::parse_with(&commit.raw, now, &commit.dismissed, commit.type_override);
+        let parse_override = if commit.target_id.is_some() {
+            Some(ItemType::Task)
+        } else {
+            commit.type_override
+        };
+        let preview = nlp::parse_with(&commit.raw, now, &commit.dismissed, parse_override);
         let timezone = if commit.timezone.trim().is_empty() {
             DEFAULT_TIMEZONE
         } else {
